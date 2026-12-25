@@ -312,6 +312,35 @@ check(RegHub.rendered.status == 200 && reply().schedules.size() == 1, "after unl
 check(main.phoneCopyFrom("77").ok && !main.phoneLinked(), "copying again does not turn sharing back on")
 check(main.phoneShare("77").ok && main.phoneLinked(), "the button does")
 
+// --- Tabs of the side menu ---
+RegHub.reset()
+check(main.hiddenTabs() == [], "every tab shows until it is turned off")
+RegHub.settings.lightsTabEnabled = false
+RegHub.settings.thermostatsPopupEnabled = false
+RegHub.settings.locksTabEnabled = false
+RegHub.settings.fansTabEnabled = true
+check(main.hiddenTabs() == ["lights", "thermostats", "locks"], "only tabs that are turned off are hidden: " + main.hiddenTabs())
+RegHub.settings.defaultTab = "lightsTab"
+check(main.normalizedDefaultTab() == "lightsTab", "Lights can open beside Rooms")
+main.saveNavOrderFromList(["rooms", "favorites", "lights", "nonsense"])
+check(RegHub.state.navOrder == "rooms,favorites,lights", "the menu order keeps Rooms")
+
+// --- Room cards ---
+RegHub.reset()
+main.metaClass.validRoomIdSet = { -> new HashSet(["-1", "3", "7"]) }
+def cardsBack = { new groovy.json.JsonSlurper().parseText("{" + main.roomCardsJsonFragment().substring(1) + "}").roomCards }
+check(cardsBack() == [:], "no room is arranged at first")
+RegHub.state.roomCardsJson = '{"99":["l1:1x1"],"7":["f8:2x2"]}'
+RegHub.body = [room: 3, cards: ["l12:1x2", "t4:4x3", "l12:2x2", "t5:9x9", "x\"y", null]]
+main.saveRoomCards()
+check(RegHub.rendered.status == 200 && cardsBack() == ["7": ["f8:2x2"], "3": ["l12:1x2", "t4:4x3"]], "a room's cards are saved, without doubles, nonsense or deleted rooms: " + cardsBack())
+RegHub.body = [room: "7", cards: []]
+main.saveRoomCards()
+check(cardsBack() == ["3": ["l12:1x2", "t4:4x3"]], "an empty list brings back the usual page")
+RegHub.body = [room: 5, cards: ["l1:1x1"]]
+main.saveRoomCards()
+check(RegHub.rendered.status == 400 && cardsBack().size() == 1, "an unknown room is refused")
+
 // --- Screensaver ---
 startMain("2026-12-24 08:00")
 def album = "https://photos.app.goo.gl/abc123"

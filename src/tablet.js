@@ -36,7 +36,7 @@
     thermostats: "tstat-central-btn", music: "music-central-btn", blinds: "blinds-central-btn", fans: "fan-central-btn",
   };
   const HAS_MENU = new Set([
-    "lights", "room", "favorites", "outlets", "thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras",
+    "rooms", "room", "lights", "favorites", "outlets", "thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras",
   ]);
 
   let restored = false;
@@ -108,7 +108,7 @@
   }
 
   function hasContent(id) {
-    if (id === "lights") return true;
+    if (id === "rooms") return true;
     if (id === "room") return layout.room != null && roomHasDevices(layout.room);
     return M.viewHasContent(id);
   }
@@ -122,10 +122,10 @@
   function isNarrow() { return STAGE.clientWidth > 0 && STAGE.clientWidth < NARROW_PX && !isStacked(); }
   function isStacked() { return window.innerHeight > window.innerWidth; }
 
-  let shown = ["lights"];
+  let shown = ["rooms"];
 
   function applyLayout(options) {
-    if (!layout.left) { layout.left = layout.right || "lights"; layout.right = null; }
+    if (!layout.left) { layout.left = layout.right || "rooms"; layout.right = null; }
     if (!layout.right || layout.left === layout.right) {
       layout.right = null;
       layout.wide = null;
@@ -156,12 +156,12 @@
       p.wideBtn.innerHTML = isWide ? ICON.split : ICON.wide;
       p.wideBtn.setAttribute("aria-label", isWide ? "Show both" : "Full width");
       p.wideBtn.setAttribute("data-tip", isWide ? "Show both" : "Full width");
-      p.closeBtn.hidden = id === "lights" && !layout.right;
+      p.closeBtn.hidden = id === "rooms" && !layout.right;
     }
     STAGE.classList.toggle("is-split", now.length === 2);
     DIVIDER.hidden = now.length !== 2;
     paintSplit();
-    for (const id of entering) if (id !== "lights") M.showView(id);
+    for (const id of entering) if (id !== "rooms") M.showView(id);
     if (entering.includes("cameras") || leaving.length || entering.length) M.applySearch();
     paintRail();
     paintOpenRoom();
@@ -186,7 +186,7 @@
     if (!restored) return;
     try {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify({
-        left: layout.left, right: layout.right, wide: autoWide ? null : layout.wide, room: layout.room, split,
+        v: 2, left: layout.left, right: layout.right, wide: autoWide ? null : layout.wide, room: layout.room, split,
       }));
     } catch {}
   }
@@ -215,7 +215,7 @@
     const side = sideOf(id);
     if (!side) return;
     layout[side] = null;
-    if (!layout.left && !layout.right) layout.left = "lights";
+    if (!layout.left && !layout.right) layout.left = "rooms";
     layout.wide = null;
     applyLayout();
   }
@@ -309,6 +309,8 @@
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch {}
     const known = (id) => (VIEW_LABELS[id] && !DRAWER_VIEWS.includes(id) ? id : null);
+    // Before version 2 the room list was the view called "lights".
+    if (saved && !saved.v) for (const side of ["left", "right"]) if (saved[side] === "lights") saved[side] = "rooms";
     if (saved && known(saved.left)) {
       layout.room = saved.room ?? null;
       layout.left = known(saved.left);
@@ -316,9 +318,9 @@
       layout.wide = saved.wide === "left" || saved.wide === "right" ? saved.wide : null;
       if (saved.split > 0.2 && saved.split < 0.8) split = saved.split;
     } else {
-      layout.left = "lights";
+      layout.left = "rooms";
       const first = known(defaultTab);
-      if (first && first !== "lights" && first !== "room") layout.right = first;
+      if (first && first !== "rooms" && first !== "room") layout.right = first;
       else if (M.favorites.length) layout.right = "favorites";
     }
     for (const side of ["left", "right"]) if (layout[side] && !hasContent(layout[side])) layout[side] = null;
@@ -446,7 +448,11 @@
   }
 
   function openRoom(rid) {
-    if (layout.room === rid && viewOn("room")) { closeView("room"); return; }
+    if (layout.room === rid && viewOn("room")) closeView("room");
+    else showRoom(rid);
+  }
+
+  function showRoom(rid) {
     layout.room = rid;
     if (viewOn("room")) {
       renderRoomView();
@@ -456,7 +462,7 @@
       saveLayout();
       return;
     }
-    openView("room", "lights");
+    openView("room", "rooms");
   }
 
   function paintOpenRoom() {
@@ -538,38 +544,19 @@
   }
 
   // ---------- room view ----------
+  // The cards themselves, their sizes and their order are in cards.js.
   let roomSig = "";
   const roomSignature = (d) => layout.room + "|" + (M.roomMap.get(layout.room) || "") + "|"
+    + JSON.stringify(M.cfg.roomCards?.[layout.room] || null) + "|"
     + Object.entries(d).map(([k, list]) => k + ":" + list.map((x) => x.i + (x.t || "")).join(",")).join("|");
 
   function renderRoomView() {
-    const rid = layout.room;
     const p = pane("room");
-    const d = roomDevices(rid);
+    const d = roomDevices(layout.room);
     roomSig = roomSignature(d);
     M.setViewClass(p.body, "quick-body room-view");
-    p.body.replaceChildren();
     paintRoomHead(p, d);
-    const section = (label, cls, tiles) => {
-      if (!tiles.length) return;
-      const s = ce("div", "room-section");
-      const t = ce("div", "sensor-type-label");
-      t.textContent = label;
-      const grid = ce("div", cls);
-      grid.append(...tiles);
-      s.append(t, grid);
-      p.body.appendChild(s);
-    };
-    section("Lights", "room-body", d.lights.map((x) => M.makeTile(x, "room")));
-    section("Outlets", "room-body", d.outlets.map((x) => M.makeOutletTile(x, "room")));
-    section("Thermostats", "quick-fav-grid room-tstats", d.thermostats.map((x) => M.makeQuickTstatCard(x, "room")));
-    section("Blinds", "quick-list", d.shades.map((x) => M.makeShadeTile(x, "room")));
-    section("Fans", "quick-list", d.fans.map((x) => M.makeFanTile(x, "room")));
-    section("Locks and doors", "quick-list", [
-      ...d.locks.map((x) => M.makeLockRow(x, "room")), ...d.garages.map((x) => M.makeGarageRow(x)),
-    ]);
-    section("Music", "quick-list music-list", d.music.filter(M.musicHasControls).map((x) => M.makeMusicRow(x, "room")));
-    section("Sensors", "sensor-grid", d.sensors.map((x) => M.makeSensorCard(x, "room")));
+    M.renderRoomCards(p.body, layout.room, d);
     M.updateStates();
   }
 
@@ -606,7 +593,7 @@
     if (!viewOn("room")) return;
     if (!roomHasDevices(layout.room)) return;
     const d = roomDevices(layout.room);
-    if (roomSignature(d) !== roomSig) {
+    if (!M.isCardEditActive() && roomSignature(d) !== roomSig) {
       const top = pane("room").body.scrollTop;
       renderRoomView();
       pane("room").body.scrollTop = top;
@@ -644,9 +631,9 @@
   function attention() {
     const out = [];
     const where = (d) => M.roomLabel(d.r);
-    const add = (urgent, text, meta, svg, view) => out.push({ urgent, text, meta, svg, view });
+    const add = (urgent, text, d, svg, view) => out.push({ urgent, text, meta: d ? where(d) : "Security", svg, view, room: d ? normalizeRoomId(d.r) : null });
     if (M.hsmEnabled && hsmHasActiveAlert(M.hsmAlert)) {
-      add(true, hsmAlertLabel(M.hsmAlert, M.hsmAlertDesc), "Security", SECURITY_SVG, "security");
+      add(true, hsmAlertLabel(M.hsmAlert, M.hsmAlertDesc), null, SECURITY_SVG, "security");
     }
     // Everything below is only as new as the hub's last answer.
     if (layout.lost) {
@@ -655,20 +642,20 @@
     }
     const list = M.mergedSensorList ? M.mergedSensorList() : [];
     for (const s of list) {
-      for (const [t, word] of hazards(s)) add(true, s.n + ": " + word, where(s), SENSOR_TYPE_META[t].svg, "sensors");
+      for (const [t, word] of hazards(s)) add(true, s.n + ": " + word, s, SENSOR_TYPE_META[t].svg, "sensors");
     }
     for (const l of M.locks) {
       if (M.effectiveLock(l)) continue;
-      add(false, (l.n || "Lock") + " is " + M.lockStatusLabel(l).toLowerCase(), where(l), LOCK_OPEN_SVG, "locks");
+      add(false, (l.n || "Lock") + " is " + M.lockStatusLabel(l).toLowerCase(), l, LOCK_OPEN_SVG, "locks");
     }
     for (const g of M.garageDoors) {
-      if (M.garageIsOpen(g)) add(false, (g.n || "Garage") + " is " + M.garageStatusLabel(g).toLowerCase(), where(g), SENSOR_TYPE_META.contact.svg, "locks");
+      if (M.garageIsOpen(g)) add(false, (g.n || "Garage") + " is " + M.garageStatusLabel(g).toLowerCase(), g, SENSOR_TYPE_META.contact.svg, "locks");
     }
     for (const s of list) {
-      if (s.t === "contact" && sensorDisplay(s).alert) add(false, s.n + " is open", where(s), SENSOR_TYPE_META.contact.svg, "sensors");
+      if (s.t === "contact" && sensorDisplay(s).alert) add(false, s.n + " is open", s, SENSOR_TYPE_META.contact.svg, "sensors");
     }
     const low = list.filter((s) => { const b = M.sensorBatteryPct(s); return b != null && b <= 15; });
-    for (const s of low) add(false, s.n + " battery is at " + M.sensorBatteryPct(s) + "%", where(s), SENSOR_TYPE_META[s.t]?.svg || SENSORS_SVG, "sensors");
+    for (const s of low) add(false, s.n + " battery is at " + M.sensorBatteryPct(s) + "%", s, SENSOR_TYPE_META[s.t]?.svg || SENSORS_SVG, "sensors");
     return out;
   }
 
@@ -829,10 +816,13 @@
       attentionBox.appendChild(calm);
     } else {
       for (const a of items) {
-        attentionBox.appendChild(attentionRow(a, DRAWER_VIEWS.includes(a.view) || !hasContent(a.view) ? null : () => {
+        // Without a tab for it, the room the device is in shows it.
+        const inTab = hasContent(a.view);
+        attentionBox.appendChild(attentionRow(a, DRAWER_VIEWS.includes(a.view) || (!inTab && a.room == null) ? null : () => {
           M.hapticTap();
           closeDrawer();
-          if (!viewOn(a.view)) openMain(a.view);
+          if (!inTab) showRoom(a.room);
+          else if (!viewOn(a.view)) openMain(a.view);
         }));
       }
     }
@@ -854,7 +844,7 @@
 
   // ---------- wiring ----------
   buildDrawer();
-  pane("lights");
+  pane("rooms");
   setupDivider();
   setupHandle();
   setupRailHold();
@@ -875,7 +865,7 @@
   setInterval(tick, 1000);
 
   Object.assign(M, {
-    viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomHasDevices, roomDeviceMatches,
+    viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomDevices, roomHasDevices, roomDeviceMatches,
     closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer,
   });
 })();

@@ -8,8 +8,10 @@ same hub. The hub serves everything itself.
 - **Two views at once.** Press a view in the side menu to make it the main one. Hold it for
   half a second to open it beside the main one, and hold it again to close it. Drag the line
   between the two, swap them, or let one fill the screen. Portrait stacks them.
-- **Whole rooms.** Tap a room to see its lights, outlets, climate, blinds, fans, locks,
-  music and sensors on one page, beside the room list.
+- **Whole rooms.** In **Rooms**, tap a room to see its lights, outlets, climate, blinds, fans, locks,
+  music and sensors on one page, beside the room list. Arrange and resize its cards as you like.
+- **Or by kind.** Lights, thermostats, blinds, fans, locks, sensors and more have tabs of their own.
+  Turn off the ones you do not use under **Side menu** in the Hubitat app.
 - **House drawer.** Pull it from the right edge for what needs attention, hub mode,
   security and scenes.
 - **Your own screensaver.** Clock, weather, forecast, alerts, sensors, thermostat, house
@@ -70,6 +72,17 @@ Copying the settings also shares the schedules. To share them without copying an
 Copying and sharing use two pages that the hub's own interface uses (`/hub2/appsList` and
 `/installedapp/statusJson`). Hubitat does not document them, so an update could change them.
 
+## Arranging a room
+
+Open a room, then its **⋮** menu, then **Reorder/Resize**. Hold a card and drag it anywhere in
+the room. Drag its blue corner to resize it, from one column by one row to six by four. A card
+shows more, and bigger controls, as it grows. At the smallest size, a tap on a light or a lock
+switches it and a tap on a thermostat opens its controls.
+
+The arrangement is stored on the hub, so every tablet shows it. Order and sizes are kept when a
+pane is narrower, and a card is never wider than its pane. New devices join the others of their
+kind. **Start over** brings back the page with a heading for each kind.
+
 ## Screensaver
 
 **Menu → Design screensaver.** Add widgets, drag to move, drag the corner to resize, and tap
@@ -112,6 +125,7 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | `app/mDashTablet.groovy.template` | The hub app: settings, device data, commands, scheduler, settings copy |
 | `src/app-pre.js`, `src/app.js` | Views and device controls, shared history with mDash. Split into files at the `__MLD_SPLIT*` markers |
 | `src/tablet.js`, `src/tablet.css` | Panes, side menu, room view and house drawer |
+| `src/cards.js` | The cards of a room: sizes, order, moving and resizing |
 | `src/saver.js` | Screensaver and its designer |
 | `preview/` | Preview server and the `verify:*` checks |
 

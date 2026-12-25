@@ -1,4 +1,4 @@
-// mDash Tablet v0.1.1
+// mDash Tablet v0.2.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -16,7 +16,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.1.1"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.2.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -84,7 +84,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.1.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.2.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -175,7 +175,6 @@ def mainPage() {
             input "ecobeeThermostats", "device.EcobeeThermostat", title: "Ecobee thermostats (built-in Hubitat driver)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             paragraph "<small>Hubitat's built-in <b>Ecobee Thermostat</b> driver is its own device type. Select those thermostats in the second list. Remote Ecobee sensors stay under Temperature sensors.</small>"
-            input "thermostatsPopupEnabled", "bool", title: "Show thermostats in the side menu", defaultValue: true, submitOnChange: true
             input "tempSensors", "capability.temperatureMeasurement", title: "Temperature sensors (display only)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "roomClimateEnabled", "bool", title: "Show temperature and thermostat on room cards",
@@ -328,14 +327,24 @@ def mainPage() {
                 }
             }
         }
+        section("Side menu") {
+            paragraph "<small>The <b>Rooms</b> tab shows every device by room and is always there. Turn off the tabs you don't need besides it. Their devices stay in Rooms, Favorites, triggers and schedules.</small>"
+            input "lightsTabEnabled", "bool", title: "Lights tab", defaultValue: true
+            input "thermostatsPopupEnabled", "bool", title: "Thermostats tab", defaultValue: true
+            input "blindsTabEnabled", "bool", title: "Blinds tab", defaultValue: true
+            input "fansTabEnabled", "bool", title: "Fans tab", defaultValue: true
+            input "locksTabEnabled", "bool", title: "Locks tab (with garage doors)", defaultValue: true
+            input "sensorsTabEnabled", "bool", title: "Sensors tab", defaultValue: true
+        }
         section("Screensaver") {
             paragraph "<small>Design it on the tablet: <b>Menu → Screensaver</b>. It is saved here, so every tablet that uses this dashboard shows it.</small>"
         }
         section("Dashboard options") {
             input "dashboardName", "string", title: "Dashboard name", defaultValue: "mDash Tablet", required: false
-            input "defaultTab", "enum", title: "Open beside the rooms when the dashboard loads",
+            input "defaultTab", "enum", title: "Open beside Rooms when the dashboard loads",
                 options: [
-                    ["lights": "Lights"],
+                    ["lights": "Nothing, only Rooms"],
+                    ["lightsTab": "Lights"],
                     ["favorites": "Favorites"],
                     ["sensors": "Sensors"],
                     ["thermostats": "Thermostats"],
@@ -348,7 +357,7 @@ def mainPage() {
                     ["synagogue": "Synagogue"]
                 ],
                 defaultValue: "lights", required: false
-            paragraph "<small>A tablet reopens what it showed last. This is for its first start. Lights means only the rooms.</small>"
+            paragraph "<small>A tablet reopens what it showed last. This is for its first start.</small>"
         }
         section("Dashboard options — advanced", hideable: true, hidden: true) {
             input "pollSec", "number", title: "Refresh interval (seconds)", defaultValue: 5, required: false, range: "2..60"
@@ -1614,6 +1623,7 @@ mappings {
     path("/cmd")       { action: [GET: "doCmd"] }
     path("/cmd/batch") { action: [POST: "doCmdBatch"] }
     path("/settings/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
+    path("/settings/room-cards") { action: [POST: "saveRoomCards"] }
     path("/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
     path("/settings/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
     path("/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
@@ -1684,7 +1694,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.1.1.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.2.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1819,7 +1829,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.1.1.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.2.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -1882,6 +1892,7 @@ def renderData() {
     out << ",\"localUrl\":" << jsonStr(dashboardUrl(true))
     out << ",\"cloudUrl\":" << jsonStr(dashboardUrl(false))
     out << roomOrderJsonFragment()
+    out << roomCardsJsonFragment()
     out << navOrderJsonFragment()
     out << cameraOrderJsonFragment()
     out << thermostatOrderJsonFragment()
@@ -2156,6 +2167,7 @@ def renderData() {
     out << ",\"hsmEnabled\":" << (hsmEnabled == true ? "true" : "false")
     out << ",\"hsmPinRequired\":" << (hsmEnabled == true && hsmPinEnabled == true && hsmPin?.toString()?.trim() ? "true" : "false")
     out << ",\"thermostatsPopupEnabled\":" << (thermostatsPopupEnabled == null ? "true" : (thermostatsPopupEnabled == true ? "true" : "false"))
+    out << ",\"hiddenTabs\":[" << hiddenTabs().collect { jsonStr(it) }.join(",") << "]"
     out << ",\"outletsSeparateTab\":" << (outletsSeparateTab == true ? "true" : "false")
     out << ",\"hubModePopupEnabled\":" << (hubModePopupEnabled == null ? "true" : (hubModePopupEnabled == true ? "true" : "false"))
     out << ",\"scenesPopupEnabled\":" << (scenesPopupEnabled == null ? "true" : (scenesPopupEnabled == true ? "true" : "false"))
@@ -2642,9 +2654,17 @@ def resolvedDashboardName() {
     return (dashboardName?.trim()) ?: "mDash Tablet"
 }
 
+// Tabs of the side menu that are turned off. A setting nobody touched yet is on.
+def hiddenTabs() {
+    def tabs = [lights: lightsTabEnabled, thermostats: thermostatsPopupEnabled, blinds: blindsTabEnabled,
+        fans: fansTabEnabled, locks: locksTabEnabled, sensors: sensorsTabEnabled]
+    return tabs.findAll { it.value == false }.collect { it.key }
+}
+
+// "lights" means only the room list, as it did before Lights was a tab of its own.
 def normalizedDefaultTab() {
     def allowed = [
-        "lights", "favorites", "sensors", "thermostats", "music",
+        "lights", "lightsTab", "favorites", "sensors", "thermostats", "music",
         "cameras", "blinds", "fans", "outlets", "scheduling", "synagogue"
     ] as Set
     def v = defaultTab?.toString()?.trim()
@@ -4340,10 +4360,57 @@ def saveRoomOrderFromList(order) {
 }
 
 // ---------------------------------------------------------------------------
+// Room cards: the order and sizes of the cards on a room's page, for every tablet.
+// state.roomCardsJson is {"<room id>": ["l12:1x2", ...]}: a letter for the kind of card, the
+// device id, then columns x rows. A room without an entry shows its devices by kind.
+// ---------------------------------------------------------------------------
+def parseRoomCardsState() {
+    if (!state.roomCardsJson) return [:]
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.roomCardsJson.toString())
+        return (parsed instanceof Map) ? parsed : [:]
+    } catch (e) {
+        return [:]
+    }
+}
+
+def roomCardsJsonFragment() {
+    return ',"roomCards":' + (state.roomCardsJson ? state.roomCardsJson.toString() : "{}")
+}
+
+def saveRoomCards() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def body = parseRequestJson()
+    def room = (body instanceof Map) ? body.room?.toString() : null
+    def valid = validRoomIdSet()
+    if (!room || !valid.contains(room) || !(body.cards instanceof List)) {
+        return renderJsonNoStore('{"ok":false,"error":"missing room or cards"}', 400)
+    }
+    def cards = []
+    def seen = new HashSet()
+    for (item in body.cards) {
+        def text = item?.toString() ?: ""
+        if (!(text ==~ /[a-z][0-9]{1,10}:[1-6]x[1-4]/)) continue
+        if (!seen.add(text.split(":")[0])) continue
+        cards << text
+        if (cards.size() >= 300) break
+    }
+    // Rooms that were deleted on the hub go with the next save.
+    def next = [:]
+    for (entry in parseRoomCardsState()) {
+        def key = entry.key?.toString()
+        if (key != room && valid.contains(key)) next[key] = entry.value
+    }
+    if (cards) next[room] = cards
+    state.roomCardsJson = groovy.json.JsonOutput.toJson(next)
+    return renderJsonNoStore(withAuthJson('{"ok":true,"cards":' + groovy.json.JsonOutput.toJson(cards) + '}'), 200)
+}
+
+// ---------------------------------------------------------------------------
 // Nav order (state.navOrder — synced across devices)
 // ---------------------------------------------------------------------------
 def validNavKeySet() {
-    return ["lights", "locks", "scenes", "hub-mode", "security", "blinds", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "synagogue"] as Set
+    return ["rooms", "lights", "locks", "scenes", "hub-mode", "security", "blinds", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "synagogue"] as Set
 }
 
 def cameraGo2rtcServerBase(dev) {
