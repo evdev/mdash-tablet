@@ -322,8 +322,8 @@ RegHub.settings.fansTabEnabled = true
 check(main.hiddenTabs() == ["lights", "thermostats", "locks"], "only tabs that are turned off are hidden: " + main.hiddenTabs())
 RegHub.settings.defaultTab = "lightsTab"
 check(main.normalizedDefaultTab() == "lightsTab", "Lights can open beside Rooms")
-main.saveNavOrderFromList(["rooms", "favorites", "lights", "nonsense"])
-check(RegHub.state.navOrder == "rooms,favorites,lights", "the menu order keeps Rooms")
+main.saveNavOrderFromList(["rooms", "fans", "favorites", "lights", "nonsense"])
+check(RegHub.state.navOrder == "rooms,fans,favorites,lights", "the menu order keeps Rooms and Fans")
 
 // --- Room cards ---
 RegHub.reset()

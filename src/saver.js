@@ -250,7 +250,8 @@
       const m = wallMinutes(nowMs(ctx));
       const from = minutesOf(when.from);
       const to = minutesOf(when.to);
-      if (from <= to ? m < from || m >= to : m < from && m >= to) return false;
+      // The same time twice means the whole day.
+      if (from !== to && (from < to ? m < from || m >= to : m < from && m >= to)) return false;
     }
     if (when.modes.length && !when.modes.includes(modeNow(ctx))) return false;
     if (when.event === "sensor") return when.sensor == null || sensorOn(when.sensor) === when.active;
@@ -259,6 +260,12 @@
 
   function skipped() {
     try { return new Set(JSON.parse(localStorage.getItem(SKIP_KEY) || "[]")); } catch { return new Set(); }
+  }
+
+  // A tablet that leaves out every screen has no screensaver.
+  function wanted() {
+    const skip = skipped();
+    return config.on && config.screens.some((s) => !skip.has(s.id));
   }
 
   // Screens with a condition that fits go before the ones without conditions.
@@ -315,7 +322,8 @@
   let weatherBusy = false;
   let weatherRetryAt = 0;
 
-  function weatherNow() {
+  // ctx.sample: a ready-made screen nobody added yet, so it must not send the hub's location.
+  function weatherNow(ctx) {
     const key = [place.lat, place.lon, place.scale, "h"].join();
     if (weather?.key !== key) {
       weather = null;
@@ -324,7 +332,7 @@
         if (saved?.key === key) weather = saved;
       } catch {}
     }
-    if ((!weather || Date.now() - weather.at > WEATHER_KEEP_MS) && Date.now() > weatherRetryAt) void loadWeather(key);
+    if ((!weather || Date.now() - weather.at > WEATHER_KEEP_MS) && Date.now() > weatherRetryAt && !ctx.sample) void loadWeather(key);
     // Hours-old weather is worse than none.
     return weather && Date.now() - weather.at < 6 * WEATHER_KEEP_MS ? weather.data : null;
   }
@@ -462,7 +470,7 @@
     ["day", "Day", (ctx) => new Date(nowMs(ctx)).toLocaleDateString([], { weekday: "long", timeZone: hubClockZone() || undefined })],
     ["date", "Date", (ctx) => new Date(nowMs(ctx)).toLocaleDateString([], { month: "long", day: "numeric", timeZone: hubClockZone() || undefined })],
     ["mode", "Hub mode", (ctx) => modeNow(ctx) || ""],
-    ["outside", "Outside temperature", () => degrees(weatherNow()?.now.temperature_2m)],
+    ["outside", "Outside temperature", (ctx) => degrees(weatherNow(ctx)?.now.temperature_2m)],
     ["lights", "Lights on", () => lightsText(M.devices.filter((d) => M.effectiveSwitch(d)).length)],
   ];
   const fillText = (text, ctx) => text.replace(/\{(\w+)\}/g, (all, key) => {
@@ -524,11 +532,11 @@
         if (card.textContent !== now) card.textContent = now;
       } };
     },
-    weather(w) {
+    weather(w, ctx) {
       const card = el("div", "saver-card saver-weather");
       return { el: card, update() {
-        const d = weatherNow();
-        if (!d) { card.replaceChildren(el("div", "saver-note", place.lat == null ? "Set the hub's location in Hubitat to see the weather" : "Getting the weather…")); return; }
+        const d = weatherNow(ctx);
+        if (!d) { card.replaceChildren(el("div", "saver-note", place.lat == null ? "Set the hub's location in Hubitat to see the weather" : ctx.sample ? "Weather" : "Getting the weather…")); return; }
         const [label, icon] = weatherLook(d.now.weather_code, d.now.is_day);
         const i = el("span", "saver-wx-icon");
         i.innerHTML = icon;
@@ -539,7 +547,7 @@
         card.replaceChildren(i, info);
       } };
     },
-    forecast(w) {
+    forecast(w, ctx) {
       const card = el("div", "saver-card saver-forecast");
       const cell = (name, icon, ...range) => {
         const c = el("div", "saver-day");
@@ -551,8 +559,8 @@
         return c;
       };
       return { el: card, update() {
-        const d = weatherNow();
-        if (!d) { card.replaceChildren(el("div", "saver-note", place.lat == null ? "Set the hub's location in Hubitat to see the forecast" : "Getting the forecast…")); return; }
+        const d = weatherNow(ctx);
+        if (!d) { card.replaceChildren(el("div", "saver-note", place.lat == null ? "Set the hub's location in Hubitat to see the forecast" : ctx.sample ? "Forecast" : "Getting the forecast…")); return; }
         if (w.opts.by === "hour" && d.hourly) {
           // Every second hour, from the next one on.
           const first = Math.max(0, d.hourly.time.findIndex((t) => t * 1000 > Date.now()));
@@ -900,7 +908,7 @@
     if (!config && received) applySaverConfig(received);
     if (saverKit.editing?.()) { saverKit.tickEditor(); return; }
     if (saver) { tickSaver(); return; }
-    if (config?.on && Date.now() - lastTouch > config.after * 60000 && !blocked()) showSaver();
+    if (config && Date.now() - lastTouch > config.after * 60000 && wanted() && !blocked()) showSaver();
   }, 1000);
   setInterval(() => {
     if (document.hidden) return;
