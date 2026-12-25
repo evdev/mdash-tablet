@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- **Rooms:** Put the cards of a room in any order, and resize each one. Open a room, then its menu, then **Reorder/Resize**. Every tablet shows the same arrangement.
+- **Card sizes:** Room cards go from one column by one row up to six columns by four rows. Text and controls grow with the card, and the smallest ones work as a single button.
+- **Rooms:** Names leave out the room they are already in.
+- **Fixes:** A thermostat on a wide room page no longer runs outside its card.
+
 ## 0.1.1
 
 - **Side menu:** A press changes the main view. Holding a button opens that view beside it.

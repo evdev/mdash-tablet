@@ -538,38 +538,19 @@
   }
 
   // ---------- room view ----------
+  // The cards themselves, their sizes and their order are in cards.js.
   let roomSig = "";
   const roomSignature = (d) => layout.room + "|" + (M.roomMap.get(layout.room) || "") + "|"
+    + JSON.stringify(M.cfg.roomCards?.[layout.room] || null) + "|"
     + Object.entries(d).map(([k, list]) => k + ":" + list.map((x) => x.i + (x.t || "")).join(",")).join("|");
 
   function renderRoomView() {
-    const rid = layout.room;
     const p = pane("room");
-    const d = roomDevices(rid);
+    const d = roomDevices(layout.room);
     roomSig = roomSignature(d);
     M.setViewClass(p.body, "quick-body room-view");
-    p.body.replaceChildren();
     paintRoomHead(p, d);
-    const section = (label, cls, tiles) => {
-      if (!tiles.length) return;
-      const s = ce("div", "room-section");
-      const t = ce("div", "sensor-type-label");
-      t.textContent = label;
-      const grid = ce("div", cls);
-      grid.append(...tiles);
-      s.append(t, grid);
-      p.body.appendChild(s);
-    };
-    section("Lights", "room-body", d.lights.map((x) => M.makeTile(x, "room")));
-    section("Outlets", "room-body", d.outlets.map((x) => M.makeOutletTile(x, "room")));
-    section("Thermostats", "quick-fav-grid room-tstats", d.thermostats.map((x) => M.makeQuickTstatCard(x, "room")));
-    section("Blinds", "quick-list", d.shades.map((x) => M.makeShadeTile(x, "room")));
-    section("Fans", "quick-list", d.fans.map((x) => M.makeFanTile(x, "room")));
-    section("Locks and doors", "quick-list", [
-      ...d.locks.map((x) => M.makeLockRow(x, "room")), ...d.garages.map((x) => M.makeGarageRow(x)),
-    ]);
-    section("Music", "quick-list music-list", d.music.filter(M.musicHasControls).map((x) => M.makeMusicRow(x, "room")));
-    section("Sensors", "sensor-grid", d.sensors.map((x) => M.makeSensorCard(x, "room")));
+    M.renderRoomCards(p.body, layout.room, d);
     M.updateStates();
   }
 
@@ -606,7 +587,7 @@
     if (!viewOn("room")) return;
     if (!roomHasDevices(layout.room)) return;
     const d = roomDevices(layout.room);
-    if (roomSignature(d) !== roomSig) {
+    if (!M.isCardEditActive() && roomSignature(d) !== roomSig) {
       const top = pane("room").body.scrollTop;
       renderRoomView();
       pane("room").body.scrollTop = top;
@@ -875,7 +856,7 @@
   setInterval(tick, 1000);
 
   Object.assign(M, {
-    viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomHasDevices, roomDeviceMatches,
+    viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomDevices, roomHasDevices, roomDeviceMatches,
     closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer,
   });
 })();

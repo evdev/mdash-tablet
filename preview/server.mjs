@@ -323,7 +323,7 @@ function buildMockData(count) {
     { i: 5102, n: "Master Bedroom Fan", r: 3, s: 0, sp: "off", supSp: "low,medium-low,medium,medium-high,high", hasSw: 1 },
     { i: 5103, n: "Patio DC Fan", r: 7, s: 1, sp: "4", supSp: "1,2,3,4,5,6", hasSw: 1 },
   ];
-  return { config: { pollIntervalMs: 5000, useWebSocket: false, dashboardName: "mDash Tablet", tempScale: "F", lat: 40.71, lon: -74.01, saver: null, defaultTab: "lights", roomOrder: [], navOrder: [], cameraOrder: [], thermostatOrder: [], favorites: [1, 5, 1001, 2103, 2201, 5101], favoriteSizes: {}, htmlSizes: {}, htmlZooms: {}, htmlTitles: {}, embedCards: [], timeCards: [], notificationCards: [], favoritesLayout: [] }, htmlTiles: mockHtmlTilesCatalog(), rooms, devices, outlets: [
+  return { config: { pollIntervalMs: 5000, useWebSocket: false, dashboardName: "mDash Tablet", tempScale: "F", lat: 40.71, lon: -74.01, saver: null, defaultTab: "lights", roomOrder: [], navOrder: [], cameraOrder: [], thermostatOrder: [], roomCards: {}, favorites: [1, 5, 1001, 2103, 2201, 5101], favoriteSizes: {}, htmlSizes: {}, htmlZooms: {}, htmlTitles: {}, embedCards: [], timeCards: [], notificationCards: [], favoritesLayout: [] }, htmlTiles: mockHtmlTilesCatalog(), rooms, devices, outlets: [
     { i: 601, n: "Kitchen Outlet", r: 2, s: 1 },
     { i: 602, n: "Office Outlet", r: 4, s: 0 },
   ], thermostats, tempSensors, sensors, valves, locks, garageDoors, music, cameras, windowShades, ceilingFans, hubModes: ["Day", "Evening", "Night", "Away"], currentHubMode: "Day", hsmStatus: "disarmed", hsmAlert: "none", hsmAlertDesc: "", hsmEnabled: true, hsmPinEnabled: true, hsmPinRequired: true, thermostatsPopupEnabled: true, outletsSeparateTab: false, roomClimateEnabled: true, schedulerEnabled: true, schedUse24Hour: false, hubTimeZone: (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Denver"), hubNow: Date.now(), triggersEnabled: true, alertsArmed: true, alertsArmSwitchId: 9100, triggerSourceIds: [101, 201], triggerActions: [], unlockPinEnabled: true, unlockPinRequired: true, dashboardPasswordEnabled: false, dashboardPasswordRequired: false, scenes: [{ id: 1, n: "Good Morning" }, { id: 2, n: "Movie Time" }, { id: 3, n: "Good Night" }, { id: 4, n: "Away" }], schedules: [], sunTimes: mockSunTimes(), notifications: [], tileNotifications: [], notificationDeviceIds: [9001], tileNotificationDeviceIds: [9002] };
@@ -1559,6 +1559,17 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ ok: true, async: false, total: restored, scope: parsed.key }));
+  }
+  if (p === "/settings/room-cards" && req.method === "POST") {
+    if (!requireDashAuth(res, url, null)) return;
+    const body = await readJsonBody(req);
+    const cards = Array.isArray(body?.cards) ? body.cards.filter((c) => /^[a-z]\d{1,10}:[1-6]x[1-4]$/.test(c)) : null;
+    if (cards) {
+      state.config.roomCards = { ...state.config.roomCards, [body.room]: cards };
+      if (!cards.length) delete state.config.roomCards[body.room];
+    }
+    res.writeHead(cards ? 200 : 400, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(cards ? { ok: true, cards } : { ok: false, error: "missing room or cards" }));
   }
   if (p === "/settings/room-order" || p === "/room-order") {
     const orderParam = url.searchParams.get("order");

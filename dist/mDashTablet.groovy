@@ -1,4 +1,4 @@
-// mDash Tablet v0.1.1
+// mDash Tablet v0.2.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -16,7 +16,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.1.1"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.2.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -84,7 +84,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.1.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.2.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -1614,6 +1614,7 @@ mappings {
     path("/cmd")       { action: [GET: "doCmd"] }
     path("/cmd/batch") { action: [POST: "doCmdBatch"] }
     path("/settings/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
+    path("/settings/room-cards") { action: [POST: "saveRoomCards"] }
     path("/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
     path("/settings/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
     path("/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
@@ -1684,7 +1685,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.1.1.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.2.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1819,7 +1820,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.1.1.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.2.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -1882,6 +1883,7 @@ def renderData() {
     out << ",\"localUrl\":" << jsonStr(dashboardUrl(true))
     out << ",\"cloudUrl\":" << jsonStr(dashboardUrl(false))
     out << roomOrderJsonFragment()
+    out << roomCardsJsonFragment()
     out << navOrderJsonFragment()
     out << cameraOrderJsonFragment()
     out << thermostatOrderJsonFragment()
@@ -4337,6 +4339,53 @@ def saveRoomOrderFromList(order) {
     }
     out << "]}"
     return renderJsonNoStore( withAuthJson(out.toString()), 200)
+}
+
+// ---------------------------------------------------------------------------
+// Room cards: the order and sizes of the cards on a room's page, for every tablet.
+// state.roomCardsJson is {"<room id>": ["l12:1x2", ...]}: a letter for the kind of card, the
+// device id, then columns x rows. A room without an entry shows its devices by kind.
+// ---------------------------------------------------------------------------
+def parseRoomCardsState() {
+    if (!state.roomCardsJson) return [:]
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.roomCardsJson.toString())
+        return (parsed instanceof Map) ? parsed : [:]
+    } catch (e) {
+        return [:]
+    }
+}
+
+def roomCardsJsonFragment() {
+    return ',"roomCards":' + (state.roomCardsJson ? state.roomCardsJson.toString() : "{}")
+}
+
+def saveRoomCards() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def body = parseRequestJson()
+    def room = (body instanceof Map) ? body.room?.toString() : null
+    def valid = validRoomIdSet()
+    if (!room || !valid.contains(room) || !(body.cards instanceof List)) {
+        return renderJsonNoStore('{"ok":false,"error":"missing room or cards"}', 400)
+    }
+    def cards = []
+    def seen = new HashSet()
+    for (item in body.cards) {
+        def text = item?.toString() ?: ""
+        if (!(text ==~ /[a-z][0-9]{1,10}:[1-6]x[1-4]/)) continue
+        if (!seen.add(text.split(":")[0])) continue
+        cards << text
+        if (cards.size() >= 300) break
+    }
+    // Rooms that were deleted on the hub go with the next save.
+    def next = [:]
+    for (entry in parseRoomCardsState()) {
+        def key = entry.key?.toString()
+        if (key != room && valid.contains(key)) next[key] = entry.value
+    }
+    if (cards) next[room] = cards
+    state.roomCardsJson = groovy.json.JsonOutput.toJson(next)
+    return renderJsonNoStore(withAuthJson('{"ok":true,"cards":' + groovy.json.JsonOutput.toJson(cards) + '}'), 200)
 }
 
 // ---------------------------------------------------------------------------

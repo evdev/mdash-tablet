@@ -1614,6 +1614,7 @@ mappings {
     path("/cmd")       { action: [GET: "doCmd"] }
     path("/cmd/batch") { action: [POST: "doCmdBatch"] }
     path("/settings/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
+    path("/settings/room-cards") { action: [POST: "saveRoomCards"] }
     path("/room-order") { action: [GET: "saveRoomOrderGet", POST: "saveRoomOrder"] }
     path("/settings/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
     path("/nav-order") { action: [GET: "saveNavOrderGet", POST: "saveNavOrder"] }
@@ -1882,6 +1883,7 @@ def renderData() {
     out << ",\"localUrl\":" << jsonStr(dashboardUrl(true))
     out << ",\"cloudUrl\":" << jsonStr(dashboardUrl(false))
     out << roomOrderJsonFragment()
+    out << roomCardsJsonFragment()
     out << navOrderJsonFragment()
     out << cameraOrderJsonFragment()
     out << thermostatOrderJsonFragment()
@@ -4337,6 +4339,53 @@ def saveRoomOrderFromList(order) {
     }
     out << "]}"
     return renderJsonNoStore( withAuthJson(out.toString()), 200)
+}
+
+// ---------------------------------------------------------------------------
+// Room cards: the order and sizes of the cards on a room's page, for every tablet.
+// state.roomCardsJson is {"<room id>": ["l12:1x2", ...]}: a letter for the kind of card, the
+// device id, then columns x rows. A room without an entry shows its devices by kind.
+// ---------------------------------------------------------------------------
+def parseRoomCardsState() {
+    if (!state.roomCardsJson) return [:]
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.roomCardsJson.toString())
+        return (parsed instanceof Map) ? parsed : [:]
+    } catch (e) {
+        return [:]
+    }
+}
+
+def roomCardsJsonFragment() {
+    return ',"roomCards":' + (state.roomCardsJson ? state.roomCardsJson.toString() : "{}")
+}
+
+def saveRoomCards() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def body = parseRequestJson()
+    def room = (body instanceof Map) ? body.room?.toString() : null
+    def valid = validRoomIdSet()
+    if (!room || !valid.contains(room) || !(body.cards instanceof List)) {
+        return renderJsonNoStore('{"ok":false,"error":"missing room or cards"}', 400)
+    }
+    def cards = []
+    def seen = new HashSet()
+    for (item in body.cards) {
+        def text = item?.toString() ?: ""
+        if (!(text ==~ /[a-z][0-9]{1,10}:[1-6]x[1-4]/)) continue
+        if (!seen.add(text.split(":")[0])) continue
+        cards << text
+        if (cards.size() >= 300) break
+    }
+    // Rooms that were deleted on the hub go with the next save.
+    def next = [:]
+    for (entry in parseRoomCardsState()) {
+        def key = entry.key?.toString()
+        if (key != room && valid.contains(key)) next[key] = entry.value
+    }
+    if (cards) next[room] = cards
+    state.roomCardsJson = groovy.json.JsonOutput.toJson(next)
+    return renderJsonNoStore(withAuthJson('{"ok":true,"cards":' + groovy.json.JsonOutput.toJson(cards) + '}'), 200)
 }
 
 // ---------------------------------------------------------------------------

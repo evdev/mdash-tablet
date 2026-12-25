@@ -118,6 +118,148 @@ async function sizes() {
   }));
 }
 
+// Moving and resizing the cards of a room, with a mouse, a finger and the keyboard.
+async function cards() {
+  const page = await open(1280, 800);
+  await dismissNotice(page);
+  const sent = [];
+  page.on("request", (r) => { if (/\/(cmd|all|room\/|bulk|lock|music|fan|shade)/.test(new URL(r.url()).pathname)) sent.push(r.url()); });
+  await page.locator(".rooms .room", { hasText: "Living Room" }).locator(".room-title").click();
+  const room = await page.evaluate(() => __MLD.stageLayout.room);
+  const saved = () => page.evaluate((rid) => fetch("data").then((r) => r.json()).then((d) => d.config.roomCards[rid] || null), room);
+  const order = () => page.evaluate(() => [...document.querySelectorAll(".room-view .card-grid > [data-kind]")]
+    .sort((a, b) => a.style.order - b.style.order).map((e) => e.dataset.kind + (e.dataset.id || e.dataset.tstatId || "")));
+  const edit = async () => {
+    await page.click('.pane[data-view="room"] .pane-more');
+    await page.click("#menu-reorder");
+  };
+  const headings = () => page.locator(".room-view .sensor-type-label").count();
+  const mid = async (loc) => { await loc.scrollIntoViewIfNeeded(); const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
+  const card = (kind, n = 0) => page.locator('.card-grid > [data-kind="' + kind + '"]').nth(n);
+  check(await headings() > 3, "a room starts with its devices by kind");
+
+  await edit();
+  check(await headings() === 0 && await page.locator("#house-btn").isHidden(), "arranging puts every card on one grid");
+  await page.click("#reorder-done");
+  check(await saved() === null && await headings() > 3, "Done without a change keeps the headings");
+
+  await edit();
+  const usual = await order();
+  // A fan next to the lights: drag it up past the edge of the pane, which scrolls on its own.
+  const [fx, fy] = await mid(card("fans"));
+  await page.mouse.move(fx, fy);
+  await page.mouse.down();
+  await page.mouse.move(fx, 165, { steps: 8 });
+  await page.waitForFunction(() => document.querySelector(".room-view").scrollTop === 0);
+  const [lx, ly] = await mid(card("lights", 0));
+  await page.mouse.move(lx, ly, { steps: 6 });
+  await page.mouse.up();
+  const moved = await order();
+  check(moved[0].startsWith("fans") && moved.length === usual.length, "a fan can go before the first light: " + moved.slice(0, 3));
+  await page.waitForTimeout(250);
+  const grip = page.locator('[data-kind="fans"] .saver-grip');
+  const [gx, gy] = await mid(grip);
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx - 150, gy + 90, { steps: 6 });
+  await page.mouse.up();
+  check(await card("fans").evaluate((e) => e.dataset.w + e.dataset.h) === "13", "its corner makes it narrower and taller");
+
+  // With a finger: a swipe scrolls, holding picks the card up.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const before = (await order()).join();
+  const [sx, sy] = await mid(card("lights", 4));
+  await touch("touchStart", sx, sy);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", sx, sy - i * 20);
+  await touch("touchEnd");
+  await page.waitForTimeout(100);
+  check((await order()).join() === before && await page.evaluate(() => document.querySelector(".room-view").scrollTop) > 40, "a swipe over the cards scrolls the room");
+  await page.evaluate(() => { document.querySelector(".room-view").scrollTop = 0; });
+  await page.waitForTimeout(700);
+  const [ax, ay] = await mid(card("lights", 0));
+  const [bx, by] = await mid(card("lights", 3));
+  const first = (await order())[1];
+  await touch("touchStart", ax, ay);
+  await page.waitForTimeout(350);
+  for (let i = 1; i <= 8; i++) { await touch("touchMove", ax + (bx - ax) * i / 8, ay + (by - ay) * i / 8); await page.waitForTimeout(20); }
+  await touch("touchEnd");
+  check((await order()).indexOf(first) > 1, "holding a card and dragging moves it");
+
+  await page.locator('[data-kind="music"] .card-cover').first().focus();
+  const at = (await order()).findIndex((k) => k.startsWith("music"));
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Shift+ArrowDown");
+  check((await order()).findIndex((k) => k.startsWith("music")) === at - 1 && await card("music").getAttribute("data-h") === "3", "the arrow keys move and resize too");
+  await page.locator('[data-kind="lights"] .card-cover').first().click();
+  check(!sent.length, "nothing is switched while cards are arranged: " + sent.join(" "));
+  const want = await order();
+  await page.click("#reorder-done");
+  await page.locator(".card-cover").first().waitFor({ state: "detached" });
+  check((await saved())?.length === want.length && (await saved())[0].endsWith(":1x3"), "the arrangement is saved on the hub");
+  await page.reload();
+  await page.waitForSelector("#app.is-ready .room-view .card-grid");
+  await dismissNotice(page);
+  check((await order()).join() === want.join() && await headings() === 0, "it comes back after a reload");
+
+  // A narrower pane shows the same cards, no wider than it is.
+  await page.setViewportSize({ width: 800, height: 1280 });
+  await page.waitForTimeout(300);
+  check(await page.evaluate(() => [...document.querySelectorAll(".pane-body")].every((b) => b.scrollWidth <= b.clientWidth + 1)), "the cards fit after the tablet is turned");
+  check((await order()).join() === want.join(), "and keep their order");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await edit();
+  await page.locator(".card-cover").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.click("#reorder-cancel");
+  check((await order()).join() === want.join(), "Cancel leaves the room as it was");
+  await edit();
+  await page.click(".card-edit-bar button");
+  await page.click("#reorder-done");
+  await page.locator(".card-cover").first().waitFor({ state: "detached" });
+  check(await saved() === null && await headings() > 3, "Start over brings back the usual page");
+  check(!page.errors.length, "arranging has no page errors " + page.errors.join("; "));
+  await page.context().close();
+}
+
+// Every kind of card at every size, with nothing cut off.
+async function cardSizes() {
+  const page = await open(1420, 900, (p) => p.route((u) => u.pathname === "/data", async (r) => {
+    const d = await (await r.fetch()).json();
+    for (const k of ["devices", "outlets", "thermostats", "windowShades", "ceilingFans", "locks", "garageDoors", "music", "sensors", "tempSensors", "valves"]) {
+      d[k] = (d[k] || []).slice(0, 2).map((x) => ({ ...x, r: 1 }));
+    }
+    await r.fulfill({ json: d });
+  }));
+  await dismissNotice(page);
+  await page.locator(".rooms .room .room-title").first().click();
+  await page.click('.pane[data-view="room"] .pane-wide');
+  const cut = await page.evaluate(() => {
+    const M = __MLD;
+    const rid = M.stageLayout.room;
+    const keys = { lights: "l", outlets: "o", thermostats: "t", shades: "b", fans: "f", locks: "k", garages: "g", music: "m", sensors: "s" };
+    const devices = M.roomDevices(rid);
+    const out = [];
+    for (let w = 1; w <= 6; w++) for (let h = 1; h <= 4; h++) {
+      M.cfg.roomCards = { [rid]: Object.keys(keys).flatMap((k) => devices[k].map((x) => keys[k] + x.i + ":" + w + "x" + h)) };
+      M.renderRoomView();
+      for (const c of document.querySelectorAll(".card-grid > *")) {
+        const r = c.getBoundingClientRect();
+        for (const e of c.querySelectorAll("*")) {
+          if (e.closest("svg") && e.tagName !== "svg") continue;
+          const q = e.getBoundingClientRect();
+          if (q.width && q.height && (q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1)) out.push(c.dataset.kind + " " + w + "x" + h + " " + e.className);
+        }
+      }
+    }
+    return out;
+  });
+  check(!cut.length, "every card fits at every size " + cut.slice(0, 5).join("; "));
+  check(!page.errors.length, "card sizes have no page errors " + page.errors.join("; "));
+  await page.context().close();
+}
+
 async function slowScript() {
   const page = await open(1280, 800, (p) => p.route("**/app-post3.js*", async (r) => {
     await new Promise((done) => setTimeout(done, 1200));
@@ -226,7 +368,7 @@ async function saver() {
 
 try {
   await Promise.all([panes(), sizes(), slowScript(), sharedSchedules()]);
-  await saver();
+  await Promise.all([saver(), cards(), cardSizes()]);
 } catch (e) {
   failures++;
   console.error("FAIL:", e.message);

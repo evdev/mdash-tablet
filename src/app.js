@@ -590,7 +590,7 @@
     }
   }
 
-  let cfg = { pollIntervalMs: POLL_DEFAULT, useWebSocket: false, theme: loadThemePref(), dashboardName: "mDash Tablet", defaultTab: "lights", roomOrder: null, navOrder: null, cameraOrder: null, thermostatOrder: null, enableHaptics: loadHapticsPref(), enableNotifSound: loadNotifSoundPref(), camerasCols: loadCamerasColsPref(), sensorsFlat: loadSensorsFlatPref(), localUrl: "", cloudUrl: "" };
+  let cfg = { pollIntervalMs: POLL_DEFAULT, useWebSocket: false, theme: loadThemePref(), dashboardName: "mDash Tablet", defaultTab: "lights", roomOrder: null, navOrder: null, cameraOrder: null, thermostatOrder: null, roomCards: {}, enableHaptics: loadHapticsPref(), enableNotifSound: loadNotifSoundPref(), camerasCols: loadCamerasColsPref(), sensorsFlat: loadSensorsFlatPref(), localUrl: "", cloudUrl: "" };
 
   let localModeBannerEl = null;
   let localBannerDismissed = false;
@@ -2274,6 +2274,7 @@
       if (!reorderMode && Array.isArray(d.config.thermostatOrder)) {
         cfg.thermostatOrder = d.config.thermostatOrder.length ? d.config.thermostatOrder : null;
       }
+      if (!reorderMode && d.config.roomCards && typeof d.config.roomCards === "object") cfg.roomCards = d.config.roomCards;
       if (d.config.localUrl != null) cfg.localUrl = String(d.config.localUrl || "");
       if (d.config.cloudUrl != null) cfg.cloudUrl = String(d.config.cloudUrl || "");
       if (Array.isArray(d.config.favorites) && d.config.favoriteSizes) {
@@ -5658,8 +5659,8 @@
 
   function updateReorderMenuLabel() {
     if (!MENU_REORDER_BTN) return;
-    MENU_REORDER_BTN.hidden = !["lights", "favorites", "cameras", "thermostats"].includes(stageLayout.menu);
-    MENU_REORDER_BTN.textContent = stageLayout.menu === "favorites" ? "Reorder/Resize"
+    MENU_REORDER_BTN.hidden = !["lights", "room", "favorites", "cameras", "thermostats"].includes(stageLayout.menu);
+    MENU_REORDER_BTN.textContent = ["favorites", "room"].includes(stageLayout.menu) ? "Reorder/Resize"
       : stageLayout.menu === "lights" ? "Reorder rooms" : "Reorder";
   }
 
@@ -7783,6 +7784,19 @@
       postCall("enterTstatReorderMode");
       return;
     }
+    if (what === "room") {
+      stopPolling();
+      reorderMode = true;
+      APP_EL?.classList.add("reorder-mode", "cards-reorder-mode");
+      if (SEARCH_EL) {
+        SEARCH_EL.value = "";
+        applySearch();
+      }
+      if (REORDER_DONE_BTN) REORDER_DONE_BTN.hidden = false;
+      if (REORDER_CANCEL_BTN) REORDER_CANCEL_BTN.hidden = false;
+      postCall("startCardEdit");
+      return;
+    }
     reorderSnapshot = cfg.roomOrder?.length ? cfg.roomOrder.slice() : null;
     reorderDraftOrder = currentRoomOrderFromDom();
     navReorderSnapshot = cfg.navOrder?.length ? cfg.navOrder.slice() : null;
@@ -7808,7 +7822,7 @@
     reorderSnapshot = null;
     navReorderDraftOrder = null;
     navReorderSnapshot = null;
-    APP_EL?.classList.remove("reorder-mode", "nav-reorder-mode", "room-reorder-mode");
+    APP_EL?.classList.remove("reorder-mode", "nav-reorder-mode", "room-reorder-mode", "cards-reorder-mode");
     cleanupNavDragState();
     if (REORDER_DONE_BTN) REORDER_DONE_BTN.hidden = true;
     if (REORDER_CANCEL_BTN) REORDER_CANCEL_BTN.hidden = true;
@@ -7821,7 +7835,19 @@
     }
   }
 
+  // The cards of a room: see cards.js.
+  async function finishCardEdit() {
+    if (REORDER_DONE_BTN) REORDER_DONE_BTN.disabled = true;
+    const saved = await postCall("saveCardEdit");
+    if (REORDER_DONE_BTN) REORDER_DONE_BTN.disabled = false;
+    if (saved) exitReorderMode(true);
+  }
+
   async function finishReorderMode() {
+    if (postCall("isCardEditActive")) {
+      await finishCardEdit();
+      return;
+    }
     if (postCall("isCameraReorderActive")) {
       await postCall("finishCameraReorderMode");
       return;
@@ -7849,6 +7875,11 @@
   }
 
   function cancelReorderMode() {
+    if (postCall("isCardEditActive")) {
+      postCall("stopCardEdit");
+      exitReorderMode(true);
+      return;
+    }
     if (postCall("isCameraReorderActive")) {
       postCall("cancelCameraReorderMode");
       return;
@@ -7925,6 +7956,16 @@
     if (!el?.closest?.(".room-view")) return full;
     const rid = normalizeRoomId(dev?.r);
     return (dev?.n && rid !== -1 ? stripRoomPrefix(dev.n, roomMap.get(rid)) : null) || full;
+  }
+
+  // A device card on its room's page leaves out the room, which is in the title above it.
+  function deviceCardName(dev, context) {
+    if (context !== "room" || !dev.n || normalizeRoomId(dev.r) === -1) return dev.n;
+    return stripRoomPrefix(dev.n, roomMap.get(normalizeRoomId(dev.r))) || dev.n;
+  }
+
+  function deviceCardMeta(el, dev, status) {
+    return el.classList.contains("in-room") ? status : roomLabel(dev.r) + " · " + status;
   }
 
   function syncVisibleRoomNames() {
@@ -9949,21 +9990,21 @@
   }
 
   function paintGarageRow(rec, door) {
-    rec.meta.textContent = roomLabel(door.r) + " · " + garageStatusLabel(door);
+    rec.meta.textContent = deviceCardMeta(rec.el, door, garageStatusLabel(door));
     const isOpen = garageIsOpen(door);
     rec.closeBtn.classList.toggle("active", !isOpen);
     rec.openBtn.classList.toggle("active", isOpen);
   }
 
-  function makeGarageRow(door) {
-    const row = ce("div", "quick-lock-row");
+  function makeGarageRow(door, context) {
+    const row = ce("div", "quick-lock-row" + (context === "room" ? " in-room" : ""));
     row.dataset.name = String(door.n || "").toLowerCase();
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "quick-lock-info");
     const name = ce("span", "quick-fav-name");
-    name.textContent = door.n || ("Garage " + door.i);
+    name.textContent = deviceCardName(door, context) || ("Garage " + door.i);
     const meta = ce("span", "quick-fav-meta");
-    meta.textContent = roomLabel(door.r) + " · " + garageStatusLabel(door);
+    meta.textContent = deviceCardMeta(row, door, garageStatusLabel(door));
     info.appendChild(name);
     info.appendChild(meta);
     head.appendChild(info);
@@ -10058,16 +10099,17 @@
 
   function makeLockRow(lock, context) {
     const inFav = context === "favorites";
-    const row = ce("div", "quick-lock-row");
+    const inRoom = context === "room";
+    const row = ce("div", "quick-lock-row" + (inRoom ? " in-room" : ""));
     row.dataset.name = String(lock.n || "").toLowerCase();
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "quick-lock-info");
     const name = ce("span", "quick-fav-name");
-    name.textContent = lock.n || ("Lock " + lock.i);
+    name.textContent = deviceCardName(lock, context) || ("Lock " + lock.i);
     const meta = ce("span", "quick-fav-meta");
     meta.textContent = inFav
       ? lockFavoriteMetaText(lock)
-      : (roomLabel(lock.r) + " · " + lockStatusLabel(lock));
+      : deviceCardMeta(row, lock, lockStatusLabel(lock));
     info.appendChild(name);
     info.appendChild(meta);
     head.appendChild(info);
@@ -10078,7 +10120,7 @@
     row.appendChild(head);
 
     let art = null;
-    if (inFav) {
+    if (inFav || inRoom) {
       art = ce("div", "quick-lock-art");
       art.innerHTML = effectiveLock(lock) ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG;
       art.setAttribute("aria-hidden", "true");
@@ -10110,7 +10152,7 @@
     actions.appendChild(unlockBtn);
     row.appendChild(actions);
 
-    if (inFav) {
+    if (inFav || inRoom) {
       const locked = effectiveLock(lock);
       row.classList.toggle("is-locked", locked);
       row.classList.toggle("is-unlocked", !locked);
@@ -10127,15 +10169,13 @@
 
   function paintLockRow(rec, lock) {
     const isLocked = effectiveLock(lock);
-    if (rec.inFav) {
-      rec.meta.textContent = lockFavoriteMetaText(lock, rec.el);
+    rec.meta.textContent = rec.inFav ? lockFavoriteMetaText(lock, rec.el) : deviceCardMeta(rec.el, lock, lockStatusLabel(lock));
+    if (rec.art) {
       rec.el.classList.toggle("is-locked", isLocked);
       rec.el.classList.toggle("is-unlocked", !isLocked);
       rec.el.setAttribute("aria-pressed", isLocked ? "true" : "false");
-    } else {
-      rec.meta.textContent = roomLabel(lock.r) + " · " + lockStatusLabel(lock);
+      rec.art.innerHTML = isLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG;
     }
-    if (rec.art) rec.art.innerHTML = isLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG;
     rec.lockBtn.classList.toggle("active", isLocked);
     rec.unlockBtn.classList.toggle("active", !isLocked);
   }
@@ -12410,7 +12450,7 @@
 
     const nameBtn = ce("button", "quick-fav-tstat-name");
     nameBtn.type = "button";
-    nameBtn.textContent = t.n || ("Thermostat " + t.i);
+    nameBtn.textContent = deviceCardName(t, context) || ("Thermostat " + t.i);
     nameBtn.setAttribute("aria-label", "Open full controls for " + (t.n || "thermostat"));
     nameBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -15166,15 +15206,15 @@
   // ---------- shades / fans / music / sensors / scenes (post3; keeps post2 under cloud MQTT limit) ----------
   function makeShadeTile(shade, context) {
     const inFav = context === "favorites";
-    const tile = ce("div", "shade-tile" + (inFav ? " quick-fav-span" : ""));
+    const tile = ce("div", "shade-tile" + (inFav ? " quick-fav-span" : context === "room" ? " in-room" : ""));
     tile.dataset.id = shade.i;
     tile.dataset.name = String(shade.n || "").toLowerCase();
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "shade-info");
     const name = ce("span", "quick-fav-name");
-    name.textContent = shade.n || ("Shade " + shade.i);
+    name.textContent = deviceCardName(shade, context) || ("Shade " + shade.i);
     const meta = ce("span", "quick-fav-meta");
-    meta.textContent = roomLabel(shade.r) + " · " + shadeStatusLabel(shade);
+    meta.textContent = deviceCardMeta(tile, shade, shadeStatusLabel(shade));
     info.appendChild(name);
     info.appendChild(meta);
     head.appendChild(info);
@@ -15253,7 +15293,7 @@
   function paintShadeTile(rec, shade) {
     const moving = shadeIsMoving(shade);
     const pos = effectiveShadePosition(shade);
-    rec.meta.textContent = roomLabel(shade.r) + " · " + shadeStatusLabel(shade);
+    rec.meta.textContent = deviceCardMeta(rec.el, shade, shadeStatusLabel(shade));
     if (rec.levelLabel) rec.levelLabel.textContent = (pos != null ? pos : "—") + "%";
     if (rec.slider) {
       setSliderLevel(rec.slider, pos != null ? pos : 0);
@@ -15341,7 +15381,7 @@
     const sp = String(effectiveFanSpeed(fan) || "").toLowerCase();
     const speeds = ceilingFanSpeeds(fan);
     const idx = speeds.indexOf(sp);
-    const tile = ce("div", "fan-tile" + (on ? " is-on" : "") + (inFav ? " quick-fav-span" : ""));
+    const tile = ce("div", "fan-tile" + (on ? " is-on" : "") + (inFav ? " quick-fav-span" : context === "room" ? " in-room" : ""));
     tile.dataset.id = fan.i;
     tile.dataset.name = String(fan.n || "").toLowerCase();
     tile.dataset.speed = on ? sp : "off";
@@ -15349,9 +15389,9 @@
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "shade-info");
     const name = ce("span", "quick-fav-name");
-    name.textContent = fan.n || ("Fan " + fan.i);
+    name.textContent = deviceCardName(fan, context) || ("Fan " + fan.i);
     const meta = ce("span", "quick-fav-meta");
-    meta.textContent = roomLabel(fan.r) + " · " + fanStatusLabel(fan);
+    meta.textContent = deviceCardMeta(tile, fan, fanStatusLabel(fan));
     info.appendChild(name);
     info.appendChild(meta);
     head.appendChild(info);
@@ -15408,7 +15448,7 @@
     const idx = speeds.indexOf(sp);
     rec.el.classList.toggle("is-on", on);
     rec.el.dataset.speed = on ? sp : "off";
-    rec.meta.textContent = roomLabel(fan.r) + " · " + fanStatusLabel(fan);
+    rec.meta.textContent = deviceCardMeta(rec.el, fan, fanStatusLabel(fan));
     rec.speedLabel.textContent = fanStatusLabel(fan);
     rec.minus.disabled = !on;
     rec.plus.disabled = on && idx >= 0 && idx >= speeds.length - 1;
@@ -15543,7 +15583,7 @@
     const muted = dev.m === "muted";
     const canPlayPause = ctrl.play || ctrl.pause;
 
-    const row = ce("div", "music-row" + (playing ? " is-playing" : "") + (inFav ? " quick-fav-span" : ""));
+    const row = ce("div", "music-row" + (playing ? " is-playing" : "") + (inFav ? " quick-fav-span" : context === "room" ? " in-room" : ""));
     row.dataset.id = dev.i;
     row.dataset.name = String(dev.n || "").toLowerCase();
 
@@ -15567,11 +15607,11 @@
     const infoHead = ce("div", "music-info-head");
     const info = ce("div", "music-info");
     const name = ce("span", "music-name");
-    name.textContent = dev.n || ("Player " + dev.i);
+    name.textContent = deviceCardName(dev, context) || ("Player " + dev.i);
     const track = ce("span", "music-track");
     track.textContent = dev.tr ? dev.tr : (playing ? "Streaming…" : "—");
     const meta = ce("span", "music-meta");
-    meta.textContent = roomLabel(dev.r) + " · " + musicStatusLabel(dev);
+    meta.textContent = deviceCardMeta(row, dev, musicStatusLabel(dev));
     info.appendChild(name);
     info.appendChild(track);
     info.appendChild(meta);
@@ -15688,7 +15728,7 @@
     rec.el.classList.toggle("is-playing", playing);
     rec.art.classList.toggle("playing", playing);
     rec.track.textContent = dev.tr ? dev.tr : (playing ? "Streaming…" : "—");
-    rec.meta.textContent = roomLabel(dev.r) + " · " + musicStatusLabel(dev);
+    rec.meta.textContent = deviceCardMeta(rec.el, dev, musicStatusLabel(dev));
     if (rec.playPauseBtn) {
       rec.playPauseBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
       rec.playPauseBtn.innerHTML = playing ? MUSIC_PAUSE_SVG : MUSIC_PLAY_SVG;
