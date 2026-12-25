@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- **Screens:** The screensaver can have up to six screens, each with its own widgets and background. A screen can always show, or only at certain hours, by day or night, in a hub mode, or while something happens: music plays, a light is on, a sensor changes, something needs attention. Screens that fit at the same time take turns.
+- **Widgets that come and go:** Any widget can have the same conditions.
+- **Ready-made screens:** Photos, Morning, House, Night and Music, to start from and change.
+- **Preview:** Drag through a whole day, or play it, and see which screen shows when. Try another hub mode, music or an alert without touching the house.
+- **Designer:** Undo and redo, resizing from every corner, a grid and lines to align with, duplicate, and front or back.
+- **Looks:** Card, see-through or no card for every widget, colors for clocks, text and weather, analog and light clocks, and brightness for each screen.
+- **New widgets:** Text that can hold a greeting, the day, the hub mode or the lights that are on, and sunrise and sunset. The forecast can show hours. House status can show locks and doors.
+- **Backgrounds:** A sky that follows the sun, and photos with a slow zoom.
+- **Photos:** Up to five Google Photos albums, chosen for each background and frame. An album shows as soon as its link is pasted.
+- **Tablets:** Leave a screen out on one tablet.
+- Designs from earlier versions open as one screen named Main and look the same.
+
 ## 0.2.0
 
 - **Rooms tab:** The list of rooms is now called **Rooms** and has its own icon. A tablet that showed it keeps showing it.

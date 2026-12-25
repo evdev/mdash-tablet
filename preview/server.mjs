@@ -1197,14 +1197,14 @@ const server = createServer(async (req, res) => {
   if (p === "/saver" && req.method === "POST") {
     if (!requireDashAuth(res, url, null)) return;
     const body = await readJsonBody(req);
-    const ok = Array.isArray(body?.saver?.widgets);
+    const ok = Array.isArray(body?.saver?.screens || body?.saver?.widgets);
     if (ok) state.config.saver = body.saver;
     res.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
     return res.end(JSON.stringify(ok ? { ok } : { ok, error: "missing screensaver" }));
   }
   if (p === "/saver/photos") {
     if (!requireDashAuth(res, url, null)) return;
-    const found = !!state.config.saver?.photos?.album;
+    const found = !!url.searchParams.get("url");
     res.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
     return res.end(JSON.stringify(found
       ? { ok: true, photos: [1, 2, 3].map((n) => `http://${req.headers.host}/__preview/photo/${n}.svg`) }

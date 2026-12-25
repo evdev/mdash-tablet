@@ -14,8 +14,9 @@ same hub. The hub serves everything itself.
   Turn off the ones you do not use under **Side menu** in the Hubitat app.
 - **House drawer.** Pull it from the right edge for what needs attention, hub mode,
   security and scenes.
-- **Your own screensaver.** Clock, weather, forecast, alerts, sensors, thermostat, house
-  status, music, notifications and photos, placed where you want them. One tap dismisses it.
+- **Your own screensaver.** Clock, weather, alerts, sensors, music, photos and more, placed where
+  you want them, on screens that change with the time of day, the hub mode and what is happening.
+  One tap dismisses it.
 - **Copies your phone dashboard.** Devices, favorites, room order, triggers and options
   come over in one step.
 
@@ -85,17 +86,22 @@ kind. **Start over** brings back the page with a heading for each kind.
 
 ## Screensaver
 
-**Menu → Design screensaver.** Add widgets, drag to move, drag the corner to resize, and tap
-one for its settings. Choose how many minutes without a touch it waits, and what is behind
-the widgets: the dashboard's background, black, or your photos. **Show it now** previews it.
-The design is stored on the hub, so every tablet shows the same one.
+**Menu → Design screensaver.** Add widgets, drag to move, drag a corner to resize, and tap one for
+its settings. The design is stored on the hub, so every tablet shows the same one, except screens
+you leave out on a tablet under **This screen → Tablets**.
 
-- Water, smoke and security alarms appear over it, whether or not you added **Alerts**.
+- **Screens.** A design has up to six. Each has its own widgets, background and brightness.
+- **When it shows.** A screen or a widget shows always, or only at certain hours, by day or by night,
+  in some hub modes, or while music plays, a light is on, a sensor is in some state, or something
+  needs attention. Every condition you set has to fit. Screens whose conditions fit go before the ones
+  that always show, and if several fit they take turns.
+- **Preview.** Drag through the day or play it, and try hub modes and events. It changes nothing in the house.
+- Water, smoke and security alarms appear over every screen, whether or not you added **Alerts**.
 - The tap that dismisses it never reaches a button underneath.
 - Everything moves by a few pixels each minute to protect the screen.
 
 **Photos.** In Google Photos, open an album, tap **Share**, create a link, and paste it in the
-designer. Anyone who has that link can see the album. The hub reads the list of photos every six
+designer under **All screens**. You can add five, and choose one for each background or frame. Anyone who has that link can see the album. The hub reads the list of photos every six
 hours, and the tablet loads the pictures from Google. Google has no official way to do this
 for a dashboard like this one, so it can stop working. Direct picture addresses work too.
 
@@ -126,7 +132,7 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | `src/app-pre.js`, `src/app.js` | Views and device controls, shared history with mDash. Split into files at the `__MLD_SPLIT*` markers |
 | `src/tablet.js`, `src/tablet.css` | Panes, side menu, room view and house drawer |
 | `src/cards.js` | The cards of a room: sizes, order, moving and resizing |
-| `src/saver.js` | Screensaver and its designer |
+| `src/saver.js`, `src/saver-editor.js` | Screensaver, and its designer |
 | `preview/` | Preview server and the `verify:*` checks |
 
 `npm run verify:hub-regressions` runs the hub app's code against small stand-ins for Hubitat.

@@ -631,7 +631,7 @@
   function attention() {
     const out = [];
     const where = (d) => M.roomLabel(d.r);
-    const add = (urgent, text, d, svg, view) => out.push({ urgent, text, meta: d ? where(d) : "Security", svg, view, room: d ? normalizeRoomId(d.r) : null });
+    const add = (urgent, text, d, svg, view, kind) => out.push({ urgent, text, kind, meta: d ? where(d) : "Security", svg, view, room: d ? normalizeRoomId(d.r) : null });
     if (M.hsmEnabled && hsmHasActiveAlert(M.hsmAlert)) {
       add(true, hsmAlertLabel(M.hsmAlert, M.hsmAlertDesc), null, SECURITY_SVG, "security");
     }
@@ -646,16 +646,16 @@
     }
     for (const l of M.locks) {
       if (M.effectiveLock(l)) continue;
-      add(false, (l.n || "Lock") + " is " + M.lockStatusLabel(l).toLowerCase(), l, LOCK_OPEN_SVG, "locks");
+      add(false, (l.n || "Lock") + " is " + M.lockStatusLabel(l).toLowerCase(), l, LOCK_OPEN_SVG, "locks", "locks");
     }
     for (const g of M.garageDoors) {
-      if (M.garageIsOpen(g)) add(false, (g.n || "Garage") + " is " + M.garageStatusLabel(g).toLowerCase(), g, SENSOR_TYPE_META.contact.svg, "locks");
+      if (M.garageIsOpen(g)) add(false, (g.n || "Garage") + " is " + M.garageStatusLabel(g).toLowerCase(), g, SENSOR_TYPE_META.contact.svg, "locks", "doors");
     }
     for (const s of list) {
-      if (s.t === "contact" && sensorDisplay(s).alert) add(false, s.n + " is open", s, SENSOR_TYPE_META.contact.svg, "sensors");
+      if (s.t === "contact" && sensorDisplay(s).alert) add(false, s.n + " is open", s, SENSOR_TYPE_META.contact.svg, "sensors", "doors");
     }
     const low = list.filter((s) => { const b = M.sensorBatteryPct(s); return b != null && b <= 15; });
-    for (const s of low) add(false, s.n + " battery is at " + M.sensorBatteryPct(s) + "%", s, SENSOR_TYPE_META[s.t]?.svg || SENSORS_SVG, "sensors");
+    for (const s of low) add(false, s.n + " battery is at " + M.sensorBatteryPct(s) + "%", s, SENSOR_TYPE_META[s.t]?.svg || SENSORS_SVG, "sensors", "batteries");
     return out;
   }
 

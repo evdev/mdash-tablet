@@ -352,6 +352,7 @@ check(fragment.saver == RegHub.body.saver && fragment.lat == 40.71 && fragment.t
 def photo = { String c -> "https://lh3.googleusercontent.com/pw/" + c * 60 }
 def page = "<html>AF_init([\"${photo('A')}\",4032,3024,null],[\"${photo('A')}\",4032,3024],[\"${photo('B')}\", 800, 600] \"https://lh3.googleusercontent.com/a/face\"".toString()
 RegHub.web = { m, verb -> [status: 200, data: new StringReader(page)] }
+RegHub.params = [url: album]
 main.saverPhotosGet()
 check(reply().photos == [photo("A"), photo("B")], "each album photo is listed once")
 main.saverPhotosGet()
@@ -360,10 +361,20 @@ RegHub.clock += 7 * 3600000L
 RegHub.web = { m, verb -> [status: 500, data: null] }
 main.saverPhotosGet()
 check(RegHub.rendered.status == 200 && reply().photos.size() == 2, "the last photos stay when Google does not answer")
-RegHub.body = [saver: [widgets: [], photos: [album: "http://192.168.0.5/private"]]]
-main.saveSaver(); main.saverPhotosGet()
+RegHub.params = [url: "https://photos.app.goo.gl/other1"]
+main.saverPhotosGet()
+check(RegHub.rendered.status == 502, "an album that cannot be read does not show another album's photos")
+RegHub.params = [url: "http://192.168.0.5/private"]
+main.saverPhotosGet()
 check(RegHub.rendered.status == 404, "only a Google Photos link is fetched")
-RegHub.body = [saver: [widgets: [], photos: [links: ["x" * 20000]]]]
+RegHub.params = [:]
+RegHub.body = [saver: [on: true, screens: [[id: "s1", name: "Night", when: [time: "night"], widgets: []]]]]
+main.saveSaver()
+check(RegHub.rendered.status == 200 && new groovy.json.JsonSlurper().parseText("{" + main.saverJsonFragment().substring(1) + "}").saver == RegHub.body.saver, "a design with screens is saved")
+RegHub.body = [saver: [on: true]]
+main.saveSaver()
+check(RegHub.rendered.status == 400, "a design without screens or widgets is refused")
+RegHub.body = [saver: [screens: [], widgets: [], photos: [links: ["x" * 40000]]]]
 main.saveSaver()
 check(RegHub.rendered.status == 413, "an oversized design is refused")
 
