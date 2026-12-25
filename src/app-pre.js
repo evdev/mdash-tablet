@@ -1,5 +1,5 @@
 "use strict";
-// Preload: pure SVG/data constants and stateless helpers for Modern Dashboard.
+// Preload: pure SVG/data constants and stateless helpers for mDash Tablet.
 // Loaded before app.js so the main IIFE can reference these by bare name.
 // Kept in a separate file to stay under the hub's single-file serving limit.
 

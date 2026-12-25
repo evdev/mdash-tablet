@@ -255,23 +255,6 @@ body {
   scrollbar-width: none; padding-bottom: 2px;
 }
 .quick-nav::-webkit-scrollbar { display: none; }
-.quick-nav.has-overflow-end {
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-}
-.quick-nav.has-overflow-start {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
-}
-.quick-nav.has-overflow-start.has-overflow-end {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
-}
-#app.drawer-mode .quick-nav.has-overflow-start,
-#app.drawer-mode .quick-nav.has-overflow-end {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
 .quick-nav .ghost-btn.icon-btn { flex-shrink: 0; }
 .quick-nav .ghost-btn.icon-btn svg {
   width: 21px; height: 21px; overflow: visible;
@@ -285,8 +268,8 @@ body {
 .quick-nav .ghost-btn.icon-btn:active svg { transform: scale(.94); }
 
 /* Faster, clearer tips than native title tooltips (icon-only controls).
-   Rendered via .mld-tip on body so .quick-nav overflow does not clip them. */
-.mld-tip {
+   Rendered via .mdt-tip on body so .quick-nav overflow does not clip them. */
+.mdt-tip {
   position: fixed; z-index: 80; left: 0; top: 0;
   padding: 5px 8px; border-radius: 8px;
   background: var(--panel-solid); color: var(--text);
@@ -298,17 +281,11 @@ body {
   opacity: 0; transform: translateY(2px);
   transition: opacity .14s var(--ease), transform .14s var(--ease);
 }
-.mld-tip.is-visible { opacity: 1; transform: translateY(0); }
+.mdt-tip.is-visible { opacity: 1; transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) {
-  .mld-tip { transition: none; }
+  .mdt-tip { transition: none; }
 }
 
-/* Tab mode (Lights + favorites/sensors/thermostats/music as inline tabs) */
-.quick-nav .tab-btn {
-  padding: 8px 14px; font-size: 13px; font-weight: 700; letter-spacing: -0.01em;
-  color: var(--text-dim);
-}
-.quick-nav .tab-btn.is-tab-active,
 .quick-nav .ghost-btn.icon-btn.is-tab-active {
   color: var(--text);
   background: var(--panel-2);
@@ -650,16 +627,12 @@ body {
 .reorder-mode.cameras-reorder-mode .quick-nav { display: none !important; }
 .reorder-mode.reorder-mode-thermostats .quick-nav { display: none !important; }
 .reorder-mode.reorder-mode-thermostats #tstat-central-btn { display: none !important; }
-#app.cameras-view .search-wrap { display: none !important; }
 .reorder-mode .quick-nav {
   justify-content: flex-start; gap: 8px; margin-top: 10px; padding-bottom: 2px;
 }
 .reorder-mode .nav-drag-handle { display: flex; align-items: center; justify-content: center; }
 .reorder-mode .quick-nav .ghost-btn.icon-btn { pointer-events: none; }
 .reorder-mode .quick-nav .nav-drag-handle { pointer-events: auto; }
-.reorder-mode #app.drawer-mode .topbar > .quick-nav {
-  display: flex !important; margin-top: 10px;
-}
 .nav-drag-placeholder {
   border-radius: var(--radius); flex-shrink: 0; align-self: stretch;
   border: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--stroke));
@@ -802,12 +775,6 @@ body.reorder-dragging {
 .reorder-mode .topbar-overflow { display: none; }
 #search:disabled { opacity: 0.55; cursor: not-allowed; }
 
-/* Navigation drawer */
-.drawer-toggle { display: none; }
-#app.drawer-mode .drawer-toggle { display: grid; }
-#app.drawer-mode .topbar > .quick-nav,
-#app.drawer-mode .topbar > .search-wrap { display: none !important; }
-.reorder-mode #app.drawer-mode .drawer-toggle { display: none; }
 .drawer-backdrop {
   position: fixed; inset: 0; z-index: 40;
   background: rgba(0, 0, 0, 0.45); opacity: 0; pointer-events: none;
@@ -828,27 +795,6 @@ body.reorder-dragging {
 }
 .drawer[hidden] { display: none; }
 .drawer.open { transform: translateX(0); }
-.drawer-search-slot { padding: 12px 14px 6px; }
-.drawer-nav-slot { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
-.drawer .quick-nav {
-  display: flex; flex-direction: column; gap: 2px;
-  width: auto; margin: 0; overflow: visible; padding: 0;
-  justify-content: flex-start;
-}
-.drawer .quick-nav::-webkit-scrollbar { display: block; }
-.drawer .quick-nav .ghost-btn.icon-btn {
-  display: inline-flex; align-items: center; justify-content: flex-start; gap: 12px;
-  width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px;
-  flex-shrink: 0; place-items: stretch;
-}
-.drawer .quick-nav .ghost-btn.icon-btn::after {
-  content: attr(data-drawer-label);
-  font-size: 14px; font-weight: 600; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.drawer .quick-nav .ghost-btn.icon-btn svg { width: 22px; height: 22px; flex-shrink: 0; }
-.drawer .quick-nav .ghost-btn.icon-btn[hidden] { display: none; }
-.drawer .search-wrap { margin-top: 0; }
 .room-title { flex: 1; min-width: 0; }
 .room-name { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .room-meta { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
@@ -1836,8 +1782,6 @@ body.reorder-dragging {
 .fav-embed-card.fav-embed-expanded .fav-embed-media{min-height:0}
 .fav-embed-close-expand{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:3}
 body.fav-embed-expanded-open{overflow:hidden}
-.favorites-persist{padding:6px 14px calc(24px + env(safe-area-inset-bottom))}
-.favorites-persist[hidden]{display:none!important}
 .fav-embed-expand-placeholder{border-radius:16px;border:1px dashed var(--stroke)}
 .fav-html-card{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--stroke);border-radius:16px;background:var(--panel);overflow:hidden;position:relative;--html-zoom:1}
 .fav-html-media{position:relative;flex:1;min-height:160px;background:var(--panel-solid);overflow:hidden}
@@ -1950,7 +1894,7 @@ body.fav-embed-expanded-open{overflow:hidden}
 .rename-mode .sensor-card-controls { pointer-events: none; }
 .rename-mode #rooms .room:not([data-room-id="-1"]) .room-name,
 .rename-mode .sensor-room:not([data-room-id="-1"]) .room-name,
-.rename-mode #rooms .tile-name,
+.rename-mode .room-view .tile-name,
 .rename-mode .quick-fav-grid .tile.dimmer .tile-name,
 .rename-mode .quick-fav-grid .tile.switch .tile-name,
 .rename-mode .shade-tile .quick-fav-name,
@@ -1965,7 +1909,7 @@ body.fav-embed-expanded-open{overflow:hidden}
 }
 .rename-mode #rooms .room:not([data-room-id="-1"]) .room-name::after,
 .rename-mode .sensor-room:not([data-room-id="-1"]) .room-name::after,
-.rename-mode #rooms .tile-name::after,
+.rename-mode .room-view .tile-name::after,
 .rename-mode .quick-fav-grid .tile.dimmer .tile-name::after,
 .rename-mode .quick-fav-grid .tile.switch .tile-name::after,
 .rename-mode .shade-tile .quick-fav-name::after,
@@ -2682,18 +2626,18 @@ body.fav-embed-expanded-open{overflow:hidden}
 /* Favorites tab only: wide containers — unpack compact stacks so each
    compact tile occupies one column (four-across when all compact). */
 @container favorites (min-width: 540px) {
-  .favorites-persist.quick-body-favorites .quick-fav-grid > .fav-compact-stack {
+  .quick-body-favorites .quick-fav-grid > .fav-compact-stack {
     display: contents;
   }
 
-  .favorites-persist.quick-body-favorites .fav-compact-stack > .fav-size-compact {
+  .quick-body-favorites .fav-compact-stack > .fav-size-compact {
     grid-column: span var(--fav-span-compact);
     min-height: var(--fav-min-h-compact);
     height: var(--fav-min-h-compact);
     align-self: start;
   }
 
-  .favorites-reorder-mode .favorites-persist.quick-body-favorites
+  .favorites-reorder-mode .quick-body-favorites
     .fav-compact-stack > .fav-reorder-item.fav-size-compact {
     grid-column: span var(--fav-span-compact);
     min-height: var(--fav-min-h-standard);
