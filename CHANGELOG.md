@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- **Screensaver:** Leaving out every screen on a tablet turns the screensaver off there. It showed anyway.
+- **Screensaver:** A new screen could be missing on a tablet that had left out a screen you later removed.
+- **Screensaver:** Hours that start and end at the same time last all day. They never showed.
+- **Screensaver:** A screen that showed a removed album goes back to all photos, and no longer to the next album you add.
+- **Weather:** Looking at the ready-made screens no longer asks Open-Meteo for the weather. The hub's location is sent only after you add something that shows the weather.
+- **Side menu:** Fans keeps its place when you change the order of the menu.
+
 ## 0.3.0
 
 - **Screens:** The screensaver can have up to six screens, each with its own widgets and background. A screen can always show, or only at certain hours, by day or night, in a hub mode, or while something happens: music plays, a light is on, a sensor changes, something needs attention. Screens that fit at the same time take turns.

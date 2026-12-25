@@ -282,6 +282,7 @@ async function cards() {
   check(await page.evaluate(() => [...document.querySelectorAll(".pane-body")].every((b) => b.scrollWidth <= b.clientWidth + 1)), "the cards fit after the tablet is turned");
   check((await order()).join() === want.join(), "and keep their order");
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(300); // turning the tablet closes an open menu
 
   await edit();
   await page.locator(".card-cover").first().focus();
@@ -434,6 +435,53 @@ async function saverScreens() {
   await page.clock.setSystemTime(new Date(2026, 5, 11, 0, 30));
   for (let i = 0; i < 3; i++) { await page.clock.runFor(16000); await page.waitForTimeout(80); }
   check(await page.locator('.saver .saver-board[data-bg="dashboard"]').count() === 1, "so do hours that pass midnight");
+
+  // Around the clock, removed screens and tablets that leave screens out.
+  await show({ turn: 0, screens: [{ id: "s1", name: "Main", bg: "black", widgets: clock }, { id: "s2", name: "All day", bg: "sky", when: { time: "hours", from: "08:00", to: "08:00" }, widgets: clock }] });
+  check(await page.locator('.saver .saver-board[data-bg="sky"]').count() === 1, "hours that start and end at the same time last all day");
+  await page.mouse.click(400, 400);
+  await page.clock.runFor(1000);
+  await page.evaluate(() => localStorage.setItem("mdt_saver_skip", '["s2"]'));
+  await menu(page, "#menu-saver");
+  await page.click(".saver-screen:nth-child(2)");
+  await page.click('.saver-side-tabs button:text-is("This screen")');
+  await page.click('.saver-widget-actions button:text-is("Remove")');
+  const weather = [];
+  page.on("request", (q) => { if (q.url().includes("open-meteo")) weather.push(q.url()); });
+  await page.click(".saver-screen.is-add");
+  await page.clock.runFor(3000);
+  check(await page.locator(".saver-ready .saver-widget--weather").count() > 0 && !weather.length, "ready-made screens do not ask for the weather");
+  await page.click('.saver-ready .saver-screen:has-text("House")');
+  const strip = () => page.locator(".saver-strip .saver-screen-info .quick-fav-meta").allInnerTexts();
+  check((await strip()).join() === "Always,Always", "a new screen is not left out because of a removed one: " + await strip());
+  await page.click('.saver-side-tabs button:text-is("All screens")');
+  const addAlbum = async (link) => {
+    await page.click('button:text-is("Add a Google Photos album")');
+    await page.fill('[aria-label="Album link"]', link);
+    await page.keyboard.press("Tab");
+  };
+  await addAlbum("https://photos.app.goo.gl/one1");
+  await page.click(".saver-screen:nth-child(1)");
+  await page.click('.saver-side-tabs button:text-is("This screen")');
+  await page.click('.saver-side button:text-is("Photos")');
+  await page.selectOption('[aria-label="Photos from"]', { label: "Album 1" });
+  await page.click('.saver-side-tabs button:text-is("All screens")');
+  await page.click('.saver-album-top button:text-is("Remove")');
+  await addAlbum("https://photos.app.goo.gl/two2");
+  for (const n of [1, 2]) {
+    await page.click(`.saver-screen:nth-child(${n})`);
+    await page.click('.saver-side-tabs button:text-is("This screen")');
+    await page.click('label:has-text("Show it on this tablet")');
+  }
+  await page.click(".saver-editor-actions .confirm-btn");
+  await page.clock.runFor(1000);
+  await page.waitForFunction(() => !document.querySelector(".saver-editor"));
+  check((await hubSaver(page)).screens[0].album === "", "a removed album is not replaced by the next one");
+  await page.clock.runFor(6 * 60000);
+  check(!(await page.locator(".saver").count()), "a tablet that leaves out every screen has no screensaver");
+  await page.evaluate(() => localStorage.removeItem("mdt_saver_skip"));
+  await page.clock.runFor(3000);
+  check(await page.locator(".saver").count() === 1, "and has it again with a screen");
   check(!page.errors.length, "screens have no page errors " + page.errors.join("; "));
   await page.context().close();
 }

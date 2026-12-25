@@ -154,7 +154,7 @@
     if (w.modes.length) out.push(w.modes.join(" or ") + " mode");
     if (w.event === "sensor") {
       const s = S.sensors().find((x) => Number(x.i) === w.sensor);
-      if (s) out.push(s.n + ": " + sensorWords(s)[w.active ? 0 : 1].toLowerCase());
+      out.push(s ? s.n + ": " + sensorWords(s)[w.active ? 0 : 1].toLowerCase() : "A sensor that was removed");
     } else if (w.event !== "any") out.push(EVENTS.find((e) => e[0] === w.event)[1]);
     return out.join(" · ") || "Always";
   }
@@ -536,6 +536,8 @@
 
   function addScreen(s) {
     const list = ed.draft.screens;
+    // Never an id used before: a tablet may still leave out a removed screen by its id.
+    s.id = "s" + Date.now();
     list.push(s);
     ed.cur = list.length - 1;
     ed.picked = null;
@@ -571,12 +573,12 @@
   }
 
   // A real board, drawn at full size and shrunk.
-  function thumb(s, width) {
+  function thumb(s, width, ctx) {
     const f = width / window.innerWidth;
     const box = el("span", "saver-thumb");
     box.style.width = width + "px";
     box.style.height = Math.round(window.innerHeight * f) + "px";
-    const board = S.makeBoard(ed.draft, s, "thumb");
+    const board = S.makeBoard(ed.draft, s, "thumb", ctx);
     board.shown = true;
     Object.assign(board.el.style, { width: window.innerWidth + "px", height: window.innerHeight + "px", transform: "scale(" + f + ")" });
     board.el.inert = true;
@@ -753,7 +755,7 @@
       if (t.name === "Music" && !M.music.length) continue;
       const s = readyScreen(t);
       const b = button("saver-screen", null, () => addScreen(readyScreen(t)));
-      const pic = thumb(s, 138);
+      const pic = thumb(s, 138, { sample: true });
       ed.sideDraws.push(pic.draw);
       const info = el("span", "saver-screen-info");
       info.append(el("span", "quick-fav-name", t.name), el("span", "quick-fav-meta", whenText(s.when)));
@@ -803,7 +805,7 @@
         if (on) ed.skip.delete(s.id);
         else ed.skip.add(s.id);
         paintStrip();
-      }), help("The design is shared by every tablet. This choice is only for the one in your hands.")),
+      }), help("The design is shared by every tablet. This choice is only for the one in your hands. Leave out every screen to turn the screensaver off here.")),
     ];
     const foot = footer();
     if (count > 1) {
@@ -837,6 +839,8 @@
     top.append(textInput("Album name", a.name, (v) => { a.name = v.slice(0, 40); }, () => { a.name = a.name.trim() || "Album"; changed(); }, { maxLength: 40 }),
       button("ghost-btn saver-remove", "Remove", () => {
         ed.draft.photos.albums = ed.draft.photos.albums.filter((x) => x !== a);
+        // What showed this album shows all photos now, and not the next album that gets its id.
+        for (const s of ed.draft.screens) for (const x of [s, ...s.widgets.map((w) => w.opts)]) if (x.album === a.id) x.album = "";
         changed();
         redraw();
         paintSide(true);
@@ -915,6 +919,7 @@
           t.setRangeText("{" + key + "}", t.selectionStart, t.selectionEnd, "end");
           o.text = t.value;
           again();
+          if (key === "outside") paintSide(true); // says where the weather comes from
         }));
       }
       kids.push(field("Text", t), field("Put in something that changes", parts), segment("Letters", WEIGHT, o.weight, set("weight")), segment("Align", ALIGN, o.align, set("align")));
@@ -958,7 +963,7 @@
       }
       kids.push(list);
     }
-    if (w.type === "weather" || w.type === "forecast") {
+    if (w.type === "weather" || w.type === "forecast" || (w.type === "text" && o.text.includes("{outside}"))) {
       kids.push(help("Weather comes from Open-Meteo. The tablet sends it your hub's location, rounded to about a kilometer."));
     }
     const look = [];

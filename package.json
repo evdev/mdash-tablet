@@ -1,6 +1,6 @@
 {
   "name": "mdash-tablet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Hubitat dashboard made for tablets: two views side by side, a whole-house drawer and a screensaver you design. Fully hosted on your hub.",

@@ -177,6 +177,7 @@
   }
 
   async function saveCardEdit() {
+    if (!edit) return true;
     const { rid, usual, before, grid } = edit;
     edit.cancel?.();
     const now = asText(grid.cards);

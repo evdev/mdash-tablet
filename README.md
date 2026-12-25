@@ -105,8 +105,8 @@ designer under **All screens**. You can add five, and choose one for each backgr
 hours, and the tablet loads the pictures from Google. Google has no official way to do this
 for a dashboard like this one, so it can stop working. Direct picture addresses work too.
 
-**Weather** comes from [Open-Meteo](https://open-meteo.com). If you add a weather widget, the
-tablet sends it your hub's location, rounded to about a kilometer. Nothing is sent otherwise.
+**Weather** comes from [Open-Meteo](https://open-meteo.com). If you add a weather widget, or a
+text with the outside temperature, the tablet sends it your hub's location, rounded to about a kilometer. Nothing is sent otherwise.
 
 **Keeping the screen on** is up to the tablet: raise its display timeout or use a kiosk
 browser. Browsers do not let a page on a local `http` address do it.
