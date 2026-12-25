@@ -247,6 +247,8 @@
         }
       }
       note.hidden = list.length > 0;
+      note.textContent = c.photos.album && c.photos.album !== config?.photos.album ? "The album's photos appear after you save"
+        : c.photos.album ? "No photos from the album yet" : "Add photos in the screensaver settings";
       if (!order.length || loading || !root.clientWidth || (front && order.length === 1)) return;
       loading = true;
       let src = order[at++ % order.length];
