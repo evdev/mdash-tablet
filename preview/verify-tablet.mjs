@@ -383,8 +383,63 @@ async function sharedSchedules() {
   await page.context().close();
 }
 
+const hubSaver = (page) => page.evaluate(() => fetch("data").then((r) => r.json()).then((d) => d.config.saver));
+const giveSaver = (page, saver) => page.evaluate((s) => fetch("saver", { method: "POST", body: JSON.stringify({ saver: s }) }).then((r) => r.ok), saver);
+
+// Runs after saver(), because every page of the preview server shares one design.
+async function saverScreens() {
+  const page = await open(1280, 800, (p) => p.clock.install({ time: new Date(2026, 5, 10, 12, 0) }));
+  await dismissNotice(page);
+  await page.clock.runFor(2000);
+  const show = async (design) => {
+    await giveSaver(page, design);
+    await page.reload();
+    await page.waitForSelector("#app.is-ready .rooms .room");
+    await page.clock.runFor(3000);
+    await dismissNotice(page);
+    await menu(page, "#menu-saver-now");
+    await page.clock.runFor(2500);
+  };
+  const live = (sel) => page.locator(".saver .saver-board:not(.is-gone) " + sel);
+
+  // As 0.1 and 0.2 saved it.
+  await show({ on: true, after: 5, bg: "black", photos: { album: "https://photos.app.goo.gl/old1", links: [], every: 60 }, widgets: [
+    { type: "clock", x: 1, y: 1, w: 9, h: 5, opts: { style: "time", card: true } }, { type: "clock", x: 12, y: 1, w: 9, h: 5, opts: { style: "time_date", card: false } },
+    { type: "alerts", x: 1, y: 8, w: 8, h: 6 }] });
+  check(await live(".saver-widget").count() === 3 && await page.locator('.saver-board[data-bg="black"]').count() === 1, "a design from an older version still shows");
+  check(await live(".saver-look-card.saver-widget--clock").count() === 1 && await live(".saver-look-plain.saver-widget--clock").count() === 1, "its clocks keep their card or no card");
+  await page.mouse.click(400, 400);
+  await page.clock.runFor(1000);
+  await menu(page, "#menu-saver");
+  await page.click('.saver-side-tabs button:text-is("All screens")');
+  check(await page.locator('[aria-label="Album link"]').inputValue() === "https://photos.app.goo.gl/old1", "and its album is kept");
+
+  const clock = [{ type: "clock", x: 1, y: 1, w: 9, h: 5 }];
+  await show({ turn: 0, screens: [
+    { id: "s1", name: "Main", bg: "black", widgets: [...clock, { type: "text", x: 1, y: 8, w: 9, h: 3, when: { time: "night" }, opts: { text: "{greeting}" } }, { type: "text", x: 12, y: 8, w: 9, h: 3, when: { time: "day" }, opts: { text: "{mode} mode" } }] },
+    { id: "s2", name: "Evening", bg: "sky", when: { modes: ["Evening"] }, widgets: clock },
+    { id: "s3", name: "Late", bg: "dashboard", when: { time: "hours", from: "23:00", to: "05:00" }, widgets: clock }] });
+  const texts = live(".saver-widget--text:not(.is-away)");
+  check(await texts.count() === 1 && await texts.innerText() === "Day mode", "widgets show only while their condition fits");
+  await page.evaluate(() => { globalThis.__MLD.currentHubMode = "Evening"; });
+  await page.route((u) => u.pathname === "/data", async (r) => {
+    const d = await (await r.fetch()).json();
+    d.currentHubMode = "Evening";
+    await r.fulfill({ json: d });
+  });
+  for (let i = 0; i < 3; i++) { await page.clock.runFor(16000); await page.waitForTimeout(80); }
+  await page.clock.runFor(3000);
+  check(await page.locator('.saver .saver-board[data-bg="sky"]').count() === 1 && await page.locator(".saver .saver-board").count() === 1, "a hub mode brings its screen up while the screensaver is on");
+  await page.unrouteAll();
+  await page.clock.setSystemTime(new Date(2026, 5, 11, 0, 30));
+  for (let i = 0; i < 3; i++) { await page.clock.runFor(16000); await page.waitForTimeout(80); }
+  check(await page.locator('.saver .saver-board[data-bg="dashboard"]').count() === 1, "so do hours that pass midnight");
+  check(!page.errors.length, "screens have no page errors " + page.errors.join("; "));
+  await page.context().close();
+}
+
 async function saver() {
-  const page = await open(1280, 800, (p) => p.clock.install());
+  const page = await open(1280, 800, (p) => p.clock.install({ time: new Date(2026, 5, 10, 12, 0) }));
   await dismissNotice(page);
   await page.clock.runFor(2000);
   const sent = [];
@@ -419,11 +474,13 @@ async function saver() {
   await page.clock.runFor(2000);
 
   await menu(page, "#menu-saver");
-  const start = await page.locator(".saver-widget").count();
+  const canvas = page.locator(".saver-board.is-editing");
+  const widgets = canvas.locator(".saver-widget");
+  const start = await widgets.count();
   await page.click('.saver-add button:text-is("Forecast")');
   await page.click('.saver-widget-actions button:text-is("Done")');
-  check(await page.locator(".saver-widget").count() === start + 1, "a widget can be added");
-  const w = page.locator(".saver-widget--clock");
+  check(await widgets.count() === start + 1, "a widget can be added");
+  const w = canvas.locator(".saver-widget--clock");
   const a = await w.boundingBox();
   await page.mouse.move(a.x + 40, a.y + 40);
   await page.mouse.down();
@@ -431,18 +488,39 @@ async function saver() {
   await page.mouse.up();
   const b = await w.boundingBox();
   check(b.y < a.y - 20, "a widget can be dragged");
+  await page.mouse.move(b.x + 1, b.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 90, b.y + 60, { steps: 4 });
+  await page.mouse.up();
+  const c = await w.boundingBox();
+  check(c.x > b.x + 40 && Math.abs(c.x + c.width - b.x - b.width) < 2, "the top left corner resizes too");
+  await page.click('.saver-tool[aria-label="Undo"]');
+  check(Math.abs((await w.boundingBox()).x - b.x) < 2, "undo takes back one step");
+  await page.click('.saver-tool[aria-label="Redo"]');
+  check(Math.abs((await w.boundingBox()).x - c.x) < 2, "redo brings it back");
+  await page.click('.saver-tool[aria-label="Undo"]');
+
+  await page.click(".saver-screen.is-add");
+  await page.click('.saver-ready .saver-screen:has-text("Night")');
+  await page.click('.saver-editor-tabs button:text-is("Preview")');
+  const screenAt = async (minutes) => {
+    await page.locator(".saver-day-range-input").evaluate((r, m) => { r.value = m; r.dispatchEvent(new Event("input")); }, minutes);
+    return page.locator(".saver-day-what").innerText();
+  };
+  check((await screenAt(23 * 60)).startsWith("Night") && (await screenAt(4 * 60)).startsWith("Night") && (await screenAt(12 * 60)) === "Main", "a screen with hours takes over during them");
+  await page.click('.saver-editor-tabs button:text-is("Design")');
   await page.click(".saver-editor-actions .confirm-btn");
   await page.clock.runFor(1000);
   await page.waitForFunction(() => !document.querySelector(".saver-editor"));
-  const saved = await page.evaluate(() => fetch("data").then((r) => r.json()).then((d) => d.config.saver));
-  check(saved?.widgets.length === start + 1, "the design is saved on the hub");
+  const saved = await hubSaver(page);
+  check(saved?.screens.length === 2 && saved.screens[0].widgets.length === start + 1 && saved.screens[1].when.from === "22:00", "the design is saved on the hub");
   check(!page.errors.length, "screensaver has no page errors " + page.errors.join("; "));
   await page.context().close();
 }
 
 try {
   await Promise.all([panes(), tabs(), sizes(), slowScript(), sharedSchedules()]);
-  await Promise.all([saver(), cards(), cardSizes()]);
+  await Promise.all([saver().then(saverScreens), cards(), cardSizes()]);
 } catch (e) {
   failures++;
   console.error("FAIL:", e.message);

@@ -628,7 +628,7 @@ for (const size of [192, 512, 1024]) {
 const { part1Out, partCoreOut, part2Out, part3Out, part4Out } = splitAppJs(join(root, "src", "app.js"));
 const appPre = readFileSync(join(root, "src", "app-pre.js"), "utf8").trimEnd();
 const part1Merged = `${appPre}\n${part1Out}`;
-const tabletSrc = ["cards.js", "tablet.js", "saver.js"].map((name) => readFileSync(join(root, "src", name), "utf8")).join("\n");
+const tabletSrc = ["cards.js", "tablet.js", "saver.js", "saver-editor.js"].map((name) => readFileSync(join(root, "src", name), "utf8")).join("\n");
 assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out]);
 
 const jsOutputs = [
