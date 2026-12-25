@@ -175,7 +175,6 @@ def mainPage() {
             input "ecobeeThermostats", "device.EcobeeThermostat", title: "Ecobee thermostats (built-in Hubitat driver)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             paragraph "<small>Hubitat's built-in <b>Ecobee Thermostat</b> driver is its own device type. Select those thermostats in the second list. Remote Ecobee sensors stay under Temperature sensors.</small>"
-            input "thermostatsPopupEnabled", "bool", title: "Show thermostats in the side menu", defaultValue: true, submitOnChange: true
             input "tempSensors", "capability.temperatureMeasurement", title: "Temperature sensors (display only)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "roomClimateEnabled", "bool", title: "Show temperature and thermostat on room cards",
@@ -328,14 +327,24 @@ def mainPage() {
                 }
             }
         }
+        section("Side menu") {
+            paragraph "<small>The <b>Rooms</b> tab shows every device by room and is always there. Turn off the tabs you don't need besides it. Their devices stay in Rooms, Favorites, triggers and schedules.</small>"
+            input "lightsTabEnabled", "bool", title: "Lights tab", defaultValue: true
+            input "thermostatsPopupEnabled", "bool", title: "Thermostats tab", defaultValue: true
+            input "blindsTabEnabled", "bool", title: "Blinds tab", defaultValue: true
+            input "fansTabEnabled", "bool", title: "Fans tab", defaultValue: true
+            input "locksTabEnabled", "bool", title: "Locks tab (with garage doors)", defaultValue: true
+            input "sensorsTabEnabled", "bool", title: "Sensors tab", defaultValue: true
+        }
         section("Screensaver") {
             paragraph "<small>Design it on the tablet: <b>Menu → Screensaver</b>. It is saved here, so every tablet that uses this dashboard shows it.</small>"
         }
         section("Dashboard options") {
             input "dashboardName", "string", title: "Dashboard name", defaultValue: "mDash Tablet", required: false
-            input "defaultTab", "enum", title: "Open beside the rooms when the dashboard loads",
+            input "defaultTab", "enum", title: "Open beside Rooms when the dashboard loads",
                 options: [
-                    ["lights": "Lights"],
+                    ["lights": "Nothing, only Rooms"],
+                    ["lightsTab": "Lights"],
                     ["favorites": "Favorites"],
                     ["sensors": "Sensors"],
                     ["thermostats": "Thermostats"],
@@ -348,7 +357,7 @@ def mainPage() {
                     ["synagogue": "Synagogue"]
                 ],
                 defaultValue: "lights", required: false
-            paragraph "<small>A tablet reopens what it showed last. This is for its first start. Lights means only the rooms.</small>"
+            paragraph "<small>A tablet reopens what it showed last. This is for its first start.</small>"
         }
         section("Dashboard options — advanced", hideable: true, hidden: true) {
             input "pollSec", "number", title: "Refresh interval (seconds)", defaultValue: 5, required: false, range: "2..60"
@@ -2158,6 +2167,7 @@ def renderData() {
     out << ",\"hsmEnabled\":" << (hsmEnabled == true ? "true" : "false")
     out << ",\"hsmPinRequired\":" << (hsmEnabled == true && hsmPinEnabled == true && hsmPin?.toString()?.trim() ? "true" : "false")
     out << ",\"thermostatsPopupEnabled\":" << (thermostatsPopupEnabled == null ? "true" : (thermostatsPopupEnabled == true ? "true" : "false"))
+    out << ",\"hiddenTabs\":[" << hiddenTabs().collect { jsonStr(it) }.join(",") << "]"
     out << ",\"outletsSeparateTab\":" << (outletsSeparateTab == true ? "true" : "false")
     out << ",\"hubModePopupEnabled\":" << (hubModePopupEnabled == null ? "true" : (hubModePopupEnabled == true ? "true" : "false"))
     out << ",\"scenesPopupEnabled\":" << (scenesPopupEnabled == null ? "true" : (scenesPopupEnabled == true ? "true" : "false"))
@@ -2644,9 +2654,17 @@ def resolvedDashboardName() {
     return (dashboardName?.trim()) ?: "mDash Tablet"
 }
 
+// Tabs of the side menu that are turned off. A setting nobody touched yet is on.
+def hiddenTabs() {
+    def tabs = [lights: lightsTabEnabled, thermostats: thermostatsPopupEnabled, blinds: blindsTabEnabled,
+        fans: fansTabEnabled, locks: locksTabEnabled, sensors: sensorsTabEnabled]
+    return tabs.findAll { it.value == false }.collect { it.key }
+}
+
+// "lights" means only the room list, as it did before Lights was a tab of its own.
 def normalizedDefaultTab() {
     def allowed = [
-        "lights", "favorites", "sensors", "thermostats", "music",
+        "lights", "lightsTab", "favorites", "sensors", "thermostats", "music",
         "cameras", "blinds", "fans", "outlets", "scheduling", "synagogue"
     ] as Set
     def v = defaultTab?.toString()?.trim()
@@ -4392,7 +4410,7 @@ def saveRoomCards() {
 // Nav order (state.navOrder — synced across devices)
 // ---------------------------------------------------------------------------
 def validNavKeySet() {
-    return ["lights", "locks", "scenes", "hub-mode", "security", "blinds", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "synagogue"] as Set
+    return ["rooms", "lights", "locks", "scenes", "hub-mode", "security", "blinds", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "synagogue"] as Set
 }
 
 def cameraGo2rtcServerBase(dev) {

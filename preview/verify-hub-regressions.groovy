@@ -312,6 +312,19 @@ check(RegHub.rendered.status == 200 && reply().schedules.size() == 1, "after unl
 check(main.phoneCopyFrom("77").ok && !main.phoneLinked(), "copying again does not turn sharing back on")
 check(main.phoneShare("77").ok && main.phoneLinked(), "the button does")
 
+// --- Tabs of the side menu ---
+RegHub.reset()
+check(main.hiddenTabs() == [], "every tab shows until it is turned off")
+RegHub.settings.lightsTabEnabled = false
+RegHub.settings.thermostatsPopupEnabled = false
+RegHub.settings.locksTabEnabled = false
+RegHub.settings.fansTabEnabled = true
+check(main.hiddenTabs() == ["lights", "thermostats", "locks"], "only tabs that are turned off are hidden: " + main.hiddenTabs())
+RegHub.settings.defaultTab = "lightsTab"
+check(main.normalizedDefaultTab() == "lightsTab", "Lights can open beside Rooms")
+main.saveNavOrderFromList(["rooms", "favorites", "lights", "nonsense"])
+check(RegHub.state.navOrder == "rooms,favorites,lights", "the menu order keeps Rooms")
+
 // --- Room cards ---
 RegHub.reset()
 main.metaClass.validRoomIdSet = { -> new HashSet(["-1", "3", "7"]) }

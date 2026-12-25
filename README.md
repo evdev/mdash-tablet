@@ -8,8 +8,10 @@ same hub. The hub serves everything itself.
 - **Two views at once.** Press a view in the side menu to make it the main one. Hold it for
   half a second to open it beside the main one, and hold it again to close it. Drag the line
   between the two, swap them, or let one fill the screen. Portrait stacks them.
-- **Whole rooms.** Tap a room to see its lights, outlets, climate, blinds, fans, locks,
+- **Whole rooms.** In **Rooms**, tap a room to see its lights, outlets, climate, blinds, fans, locks,
   music and sensors on one page, beside the room list. Arrange and resize its cards as you like.
+- **Or by kind.** Lights, thermostats, blinds, fans, locks, sensors and more have tabs of their own.
+  Turn off the ones you do not use under **Side menu** in the Hubitat app.
 - **House drawer.** Pull it from the right edge for what needs attention, hub mode,
   security and scenes.
 - **Your own screensaver.** Clock, weather, forecast, alerts, sensors, thermostat, house

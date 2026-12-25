@@ -71,14 +71,14 @@ async function panes() {
   check(await titles() === "Locks,Favorites", "a press on the side menu changes the main view: " + await titles());
   await page.click("#quick-favorites");
   check(await titles() === "Favorites,Locks", "a press on the second view makes it the main one: " + await titles());
-  await page.click("#quick-lights");
+  await page.click("#quick-rooms");
   await hold("locks");
-  check(await titles() === "Lights,", "holding the second view closes it: " + await titles());
+  check(await titles() === "Rooms,", "holding the second view closes it: " + await titles());
   await hold("music");
-  check(await titles() === "Lights,Music", "holding opens a view beside the main one: " + await titles());
-  await hold("lights");
-  check(await titles() === "Lights,Music", "holding the main view changes nothing: " + await titles());
-  for (const id of ["thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras", "scheduling", "favorites"]) {
+  check(await titles() === "Rooms,Music", "holding opens a view beside the main one: " + await titles());
+  await hold("rooms");
+  check(await titles() === "Rooms,Music", "holding the main view changes nothing: " + await titles());
+  for (const id of ["lights", "thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras", "scheduling", "favorites"]) {
     await hold(id);
     await page.waitForTimeout(150);
     const open = await page.locator(".pane.is-right .pane-body > *").count();
@@ -116,6 +116,78 @@ async function sizes() {
     check(!page.errors.length, `${w} by ${h} has no page errors ` + page.errors.join("; "));
     await page.context().close();
   }));
+}
+
+// The Rooms and Lights tabs, tabs turned off in the Hubitat app, and what older versions saved.
+async function tabs() {
+  let change = null;
+  const page = await open(1280, 800, async (page) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("mdt_layout")) localStorage.setItem("mdt_layout", JSON.stringify({ left: "lights", right: "locks", wide: null, room: null, split: 0.5 }));
+    });
+    await page.route(/\/data(\?|$)/, async (r) => {
+      const res = await r.fetch();
+      const d = await res.json();
+      change?.(d);
+      await r.fulfill({ response: res, json: d });
+    });
+  });
+  await dismissNotice(page);
+  const titles = () => page.evaluate(() => ["is-left", "is-right"].map((c) => document.querySelector(".pane." + c + " .quick-title")?.textContent || null).join());
+  const rail = () => page.evaluate(() => [...document.querySelectorAll(".quick-nav .rail-btn")].filter((b) => b.offsetParent).map((b) => b.id.slice(6)).join());
+  check(await titles() === "Rooms,Locks", "the room list an older version saved is still open: " + await titles());
+  check((await rail()).startsWith("rooms,lights,"), "Rooms and Lights are separate tabs: " + await rail());
+
+  await page.click("#quick-lights");
+  const seen = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll(".light-rooms .tile")].map((t) => Number(t.dataset.id));
+    return { ids: ids.length, all: __MLD.devices.length, only: ids.every((id) => __MLD.devices.some((d) => d.i === id)) };
+  });
+  check(seen.ids === seen.all && seen.only, "Lights shows every light and nothing else: " + JSON.stringify(seen));
+  const first = page.locator(".light-room").first();
+  const on = () => first.locator(".tile.on").count();
+  await first.locator(".btn-on").click();
+  await page.waitForTimeout(500);
+  check(await on() === await first.locator(".tile").count() && await first.evaluate((e) => e.classList.contains("room-all-on")), "On switches the lights of one room on");
+  await first.locator(".btn-off").click();
+  await page.waitForTimeout(500);
+  check(await on() === 0, "Off switches them off");
+  await first.locator(".room-name").click();
+  check(!(await first.locator(".room-body").isVisible()), "a tap on a room's name closes it");
+  const roomName = await first.locator(".room-name").innerText();
+  const light = await page.evaluate(() => document.querySelector(".light-room .tile").dataset.name);
+  await page.fill("#search", light);
+  const found = await first.locator(".tile:visible").evaluateAll((t) => t.map((e) => e.dataset.name));
+  check(found.length && found.every((n) => n.includes(light)) && found.length < await first.locator(".tile").count(), "search finds a light in a closed room: " + found);
+  await page.fill("#search", "");
+  await page.reload();
+  await page.waitForSelector("#app.is-ready .light-room");
+  check(await titles() === "Lights,Locks", "Lights comes back after a reload: " + await titles());
+  check(await page.locator(".light-room.collapsed .room-name").allInnerTexts().then((t) => t.join()) === roomName, "and the closed room stays closed");
+  await page.click('.pane[data-view="lights"] .pane-more');
+  await page.click("#expand-all");
+  check(await page.locator(".light-room.collapsed").count() === await page.locator(".light-room").count(), "every room can be closed at once");
+
+  const six = ["lights", "thermostats", "blinds", "fans", "locks", "sensors"];
+  change = (d) => { d.hiddenTabs = six; };
+  await page.waitForFunction(() => document.querySelector("#quick-lights").offsetParent === null, null, { timeout: 15000 });
+  const left = (await rail()).split(",");
+  check(left[0] === "rooms" && left.includes("favorites") && left.includes("music") && !six.some((id) => left.includes(id)), "tabs that are turned off leave the side menu: " + left);
+  check(await titles() === "Rooms,", "and close where they were open: " + await titles());
+  await page.locator(".rooms .room", { hasText: "Living Room" }).locator(".room-title").click();
+  check(await page.locator(".room-view .tile").first().isVisible(), "the room page still opens");
+  await page.click('.pane[data-view="room"] .pane-close');
+  await page.click("#house-btn");
+  await page.locator("button.attention-row").first().click();
+  await page.waitForTimeout(400);
+  check(/^Rooms,.+/.test(await titles()), "a warning opens its room when its tab is off: " + await titles());
+
+  change = (d) => { d.config.navOrder = ["favorites", "lights", "locks"]; };
+  await page.reload();
+  await page.waitForSelector("#app.is-ready .rooms .room");
+  check((await rail()).startsWith("favorites,rooms,lights,locks"), "in an older menu order, Rooms goes before Lights: " + await rail());
+  check(!page.errors.length, "no page errors: " + page.errors.join("; "));
+  await page.context().close();
 }
 
 // Moving and resizing the cards of a room, with a mouse, a finger and the keyboard.
@@ -367,7 +439,7 @@ async function saver() {
 }
 
 try {
-  await Promise.all([panes(), sizes(), slowScript(), sharedSchedules()]);
+  await Promise.all([panes(), tabs(), sizes(), slowScript(), sharedSchedules()]);
   await Promise.all([saver(), cards(), cardSizes()]);
 } catch (e) {
   failures++;

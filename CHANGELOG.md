@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- **Rooms tab:** The list of rooms is now called **Rooms** and has its own icon. A tablet that showed it keeps showing it.
+- **Lights tab:** Every light in the house and nothing else, in a section for each room that opens and closes.
+- **Side menu:** Turn off the Lights, Thermostats, Blinds, Fans, Locks or Sensors tab in the Hubitat app. Their devices stay in Rooms and Favorites. With a tab off, a warning in the house drawer opens the room instead.
 - **Rooms:** Put the cards of a room in any order, and resize each one. Open a room, then its menu, then **Reorder/Resize**. Every tablet shows the same arrangement.
 - **Card sizes:** Room cards go from one column by one row up to six columns by four rows. Text and controls grow with the card, and the smallest ones work as a single button.
 - **Rooms:** Names leave out the room they are already in.

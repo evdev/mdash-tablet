@@ -148,6 +148,20 @@ body { min-height: 0; overflow: hidden; overscroll-behavior: none; }
 .reorder-mode:not(.room-reorder-mode) .room-drag-handle, .reorder-mode:not(.room-reorder-mode) .room-move-btns { display: none; }
 .reorder-mode:not(.room-reorder-mode) .rooms .room { outline: none; }
 
+/* Lights: every light in the house, by room. The heads of these rooms, and of the rooms in
+   Sensors, stay as they are while the room list is being rearranged. */
+.stage .light-rooms { text-align: left; }
+.light-room + .light-room { margin-top: 14px; }
+.light-room .room-head { cursor: pointer; padding: 10px 10px 10px 14px; }
+.light-room .btn-on, .light-room .btn-off { min-width: 56px; padding: 12px; }
+.light-room .room-body { padding: 2px 14px 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.is-searching .light-room.collapsed .room-body { display: grid; }
+.reorder-mode .light-room, .reorder-mode .sensor-room { outline: none; }
+.reorder-mode .light-room:not(.collapsed) .room-body { display: grid !important; }
+.reorder-mode .sensor-room:not(.collapsed) .room-body, .reorder-mode .light-room .room-toggle { display: flex !important; }
+.reorder-mode .light-room .room-meta, .reorder-mode .sensor-room .room-meta { display: block !important; }
+.reorder-mode .light-room .room-collapse, .reorder-mode .sensor-room .room-collapse { display: grid !important; }
+
 /* A room with everything in it */
 .room-section + .room-section { margin-top: 18px; }
 .room-section > .sensor-type-label { padding: 0 2px 8px; }
