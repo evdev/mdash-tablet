@@ -99,6 +99,15 @@ async function sizes() {
   }));
 }
 
+async function slowScript() {
+  const page = await open(1280, 800, (p) => p.route("**/app-post3.js*", async (r) => {
+    await new Promise((done) => setTimeout(done, 1200));
+    await r.continue();
+  }));
+  check(await page.locator(".pane.is-right .pane-body > *").count() > 0 && !page.errors.length, "starts when the last script is slower than the hub");
+  await page.context().close();
+}
+
 async function saver() {
   const page = await open(1280, 800, (p) => p.clock.install());
   await dismissNotice(page);
@@ -139,7 +148,7 @@ async function saver() {
 }
 
 try {
-  await Promise.all([panes(), sizes()]);
+  await Promise.all([panes(), sizes(), slowScript()]);
   await saver();
 } catch (e) {
   failures++;

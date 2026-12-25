@@ -14738,12 +14738,20 @@
   // Data-first startup: skip /auth/status on the common path. Password-disabled
   // dashboards and valid sessions load /data immediately. On 401, getJson()
   // opens the gate via ensureDashboardAccess() and retries.
+  // The open views are drawn right away, and the last script draws several of them. The hub's
+  // answer can arrive before that script does.
+  async function fetchBootData() {
+    const d = await fetchData();
+    if (!await ensurePost3Loaded()) throw new Error("app-post3.js did not load");
+    return d;
+  }
+
   (async function init() {
     syncEmbedStateToMld();
     consumePreferCloudParam();
     loadingState();
     try {
-      const d = await fetchData();
+      const d = await fetchBootData();
       finishDashboardBoot(d);
     } catch (e) {
       console.error("Dashboard init failed:", e);
@@ -14752,7 +14760,7 @@
         try {
           loadDashSession();
           if (!isDashSessionFresh()) await ensureDashboardAccess();
-          const d = await fetchData();
+          const d = await fetchBootData();
           finishDashboardBoot(d);
           return;
         } catch (retryErr) {
