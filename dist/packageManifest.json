@@ -1,0 +1,104 @@
+{
+	"packageName": "mDash Tablet",
+	"minimumHEVersion": "2.3.0",
+	"author": "Ephrayim (evdev)",
+	"version": "0.1.0",
+	"dateReleased": "2026-12-25",
+	"licenseFile": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/LICENSE",
+	"releaseNotes": "0.1.0: Initial public release: room-grouped dashboard, HPM support, PWA assets, File Manager deployment.\nmDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.",
+	"documentationLink": "https://github.com/evdev/mdash-tablet#readme",
+	"communityLink": "https://community.hubitat.com/t/release-modern-dashboard-mdash-minimal-setup-pwa-with-built-in-scheduler-runs-entirely-on-your-hub/165028",
+	"gitHubUrl": "https://github.com/evdev/mdash-tablet",
+	"apps": [
+		{
+			"id": "2b7b1c9e-4f0d-4c86-8f5a-90c3d7e1a4b6",
+			"name": "mDash Tablet",
+			"namespace": "mDash",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/mDashTablet.groovy",
+			"required": true,
+			"oauth": true,
+			"primary": true
+		}
+	],
+	"drivers": [
+		{
+			"id": "e2f3a4b5-c6d7-8901-ef23-456789012bcd",
+			"name": "mDash Notifications",
+			"namespace": "mDash",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/drivers/mDashNotifications.groovy",
+			"required": true
+		}
+	],
+	"files": [
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d01",
+			"name": "mdt-index.html",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-index.html"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d02",
+			"name": "mdt-app.css",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app.css"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d03",
+			"name": "mdt-app-post.css",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app-post.css"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d04",
+			"name": "mdt-tablet.css",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-tablet.css"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d05",
+			"name": "mdt-app.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d06",
+			"name": "mdt-app-core.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app-core.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d07",
+			"name": "mdt-app-post.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app-post.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d08",
+			"name": "mdt-tablet.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-tablet.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d09",
+			"name": "mdt-app-post2.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app-post2.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0a",
+			"name": "mdt-app-post3.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-app-post3.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0b",
+			"name": "mdt-manifest.webmanifest",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-manifest.webmanifest"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0c",
+			"name": "mdt-sw.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-sw.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0d",
+			"name": "mdt-icon-192.b64",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192.b64"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0e",
+			"name": "mdt-icon-512.b64",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-512.b64"
+		}
+	]
+}

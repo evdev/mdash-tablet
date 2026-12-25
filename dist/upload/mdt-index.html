@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0b0d12" />
+<meta name="apple-mobile-web-app-title" content="mDash Tablet" />
+<title>mDash Tablet</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-192.png?v=0.1.0" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=0.1.0" />
+<link rel="stylesheet" href="app.css?v=0.1.0" />
+<link rel="stylesheet" href="app-post.css?v=0.1.0" />
+<link rel="stylesheet" href="tablet.css?v=0.1.0" />
+<meta name="mdt-post3" content="app-post3.js?v=0.1.0" />
+<meta name="mld-holiday" content="app-holiday.js?v=0.1.0" />
+<meta name="mld-synagogue" content="app-synagogue.js?v=0.1.0" />
+</head>
+<body>
+<div id="app">
+  <aside class="rail" aria-label="Views">
+    <nav class="quick-nav" aria-label="Views">
+        <button id="quick-lights" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Lights" title="Lights"></button>
+        <button id="quick-favorites" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Favorites" title="Favorites"></button>
+        <button id="quick-outlets" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Outlets" title="Outlets"></button>
+        <button id="quick-thermostats" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Thermostats" title="Thermostats"></button>
+        <button id="quick-blinds" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Blinds" title="Blinds"></button>
+        <button id="quick-fans" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Fans" title="Fans"></button>
+        <button id="quick-locks" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Locks" title="Locks"></button>
+        <button id="quick-sensors" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Sensors" title="Sensors"></button>
+        <button id="quick-music" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Music" title="Music"></button>
+        <button id="quick-cameras" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Cameras" title="Cameras"></button>
+        <button id="quick-scheduling" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Scheduling" title="Scheduler"></button>
+        <button id="quick-synagogue" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Synagogue" title="Synagogue"></button>
+    </nav>
+    <div class="rail-foot topbar-overflow">
+      <button id="topbar-overflow-btn" class="ghost-btn icon-btn rail-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="rail-label">Menu</span>
+      </button>
+      <div id="topbar-overflow-menu" class="topbar-overflow-menu main-menu" role="menu" hidden>
+        <div class="topbar-overflow-label">Screensaver</div>
+        <button id="menu-saver" class="topbar-overflow-item" type="button" role="menuitem">Design screensaver</button>
+        <button id="menu-saver-now" class="topbar-overflow-item" type="button" role="menuitem">Show it now</button>
+
+        <div class="topbar-overflow-sep" role="separator"></div>
+        <div class="topbar-overflow-label">Side menu</div>
+        <button id="menu-nav-order" class="topbar-overflow-item" type="button" role="menuitem">Reorder side menu</button>
+
+        <div class="topbar-overflow-sep" role="separator"></div>
+        <div class="topbar-overflow-label">Appearance</div>
+            <div id="menu-theme-segment" class="topbar-overflow-segment" role="group" aria-label="Theme">
+              <button type="button" class="topbar-overflow-seg" data-theme="dark" role="menuitemradio" aria-checked="false">Dark</button>
+              <button type="button" class="topbar-overflow-seg" data-theme="light" role="menuitemradio" aria-checked="false">Light</button>
+              <button type="button" class="topbar-overflow-seg" data-theme="auto" role="menuitemradio" aria-checked="true">Auto</button>
+            </div>
+
+            <div class="topbar-overflow-sep" role="separator"></div>
+            <div class="topbar-overflow-label">Sound &amp; feedback</div>
+            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="true">
+              <input type="checkbox" id="menu-haptics" />
+              <span>Haptic feedback</span>
+            </label>
+            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="false">
+              <input type="checkbox" id="menu-notif-sound" />
+              <span>Notification &amp; trigger sounds</span>
+            </label>
+            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="false" id="menu-alerts-arm-wrap" hidden>
+              <input type="checkbox" id="menu-alerts-arm" />
+              <span>Trigger tones armed</span>
+            </label>
+
+            <div class="topbar-overflow-sep" role="separator"></div>
+            <div class="topbar-overflow-label">Connection</div>
+            <label class="topbar-overflow-field" for="menu-local-url">
+              <span class="topbar-overflow-label">Local hub URL</span>
+              <input id="menu-local-url" class="topbar-overflow-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.x.x/..." />
+            </label>
+            <button id="menu-open-local" class="topbar-overflow-item" type="button" role="menuitem" hidden>Open local mode</button>
+            <button id="menu-open-cloud" class="topbar-overflow-item" type="button" role="menuitem" hidden>Open cloud mode</button>
+        <div id="menu-install-wrap" hidden>
+          <div class="topbar-overflow-sep" role="separator"></div>
+          <div class="topbar-overflow-label">App</div>
+          <button id="menu-install" class="topbar-overflow-item" type="button" role="menuitem">Install app</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="desk">
+    <header class="topbar">
+      <div class="brand-stack">
+        <span class="brand-name" id="dashboard-title">mDash Tablet</span>
+        <h1 class="brand-current"><span class="brand-dot"></span><span id="desk-clock"></span><span id="desk-date"></span></h1>
+      </div>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="search" type="search" placeholder="Search rooms and devices" aria-label="Search rooms and devices" autocomplete="off" />
+      </div>
+      <div class="topbar-actions">
+        <button id="reorder-cancel" class="ghost-btn" type="button" hidden aria-label="Cancel reordering">Cancel</button>
+        <button id="reorder-done" class="ghost-btn reorder-done-btn" type="button" hidden aria-label="Save order">Done</button>
+        <button id="house-btn" class="ghost-btn house-btn" type="button" aria-expanded="false" aria-controls="house-drawer" hidden></button>
+        <div id="all-off-track" class="slide-confirm-track topbar-slide-track topbar-slide-off" title="Turn all lights off">
+          <button id="all-off-save" class="slide-confirm-action topbar-snap-action topbar-snap-save" type="button" aria-label="Save home state" tabindex="-1">Save Home State</button>
+          <button id="all-off" class="topbar-off-btn" type="button">All off</button>
+          <span class="slide-confirm-thumb" aria-hidden="true"></span>
+        </div>
+        <div id="all-on-track" class="slide-confirm-track topbar-slide-track topbar-slide-on" title="Turn all lights on">
+          <button id="all-on" class="topbar-on-btn" type="button">All on</button>
+          <button id="all-on-restore" class="slide-confirm-action topbar-snap-action topbar-snap-restore" type="button" aria-label="Restore home state" tabindex="-1" disabled aria-disabled="true">Restore Home State</button>
+          <span class="slide-confirm-thumb" aria-hidden="true"></span>
+        </div>
+      </div>
+    </header>
+    <div id="stage" class="stage">
+      <section class="pane" data-view="lights" aria-label="Lights">
+        <header class="pane-head"></header>
+        <div class="pane-body"><main id="rooms" class="rooms"></main></div>
+      </section>
+      <div id="stage-divider" class="stage-divider" hidden>
+        <button id="stage-swap" class="ghost-btn icon-btn" type="button" aria-label="Swap sides. Drag to resize." title="Swap sides. Drag to resize."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11m0 0-3-3m3 3-3 3M17 17H6m0 0 3-3m-3 3 3 3"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <button id="house-handle" class="house-handle" type="button" aria-label="Open the whole house drawer" aria-controls="house-drawer" hidden></button>
+  <aside id="house-drawer" class="drawer" aria-label="Whole house" hidden></aside>
+
+  <div id="pane-parts" hidden>
+    <button id="tstat-central-btn" class="topbar-central-btn" type="button" title="Control all thermostats">All thermostats</button>
+<button id="music-central-btn" class="topbar-central-btn" type="button" title="Control all music">All music</button>
+<button id="blinds-central-btn" class="topbar-central-btn" type="button" title="Control all blinds">All blinds</button>
+<button id="fan-central-btn" class="topbar-central-btn" type="button" title="Control all fans">All fans</button>
+  </div>
+  <div id="pane-menu" class="topbar-overflow-menu pane-menu" role="menu" hidden>
+    <button id="menu-reorder" class="topbar-overflow-item" type="button" role="menuitem">Reorder</button>
+    <button id="menu-rename" class="topbar-overflow-item" type="button" role="menuitem">Rename</button>
+    <button id="expand-all" class="topbar-overflow-item" type="button" role="menuitem" hidden>Collapse all rooms</button>
+    <div id="menu-add-tile" hidden>
+              <div class="topbar-overflow-label">Add tile</div>
+              <div id="menu-add-tile-types" class="topbar-overflow-segment" role="group" aria-label="Add tile">
+                <button id="menu-add-embed" class="topbar-overflow-seg" type="button" role="menuitem">Embedded</button>
+                <button id="menu-add-time" class="topbar-overflow-seg" type="button" role="menuitem">Time</button>
+                <button id="menu-add-notif" class="topbar-overflow-seg" type="button" role="menuitem">Notifications</button>
+                <button id="menu-add-html" class="topbar-overflow-seg" type="button" role="menuitem">HTML</button>
+              </div>
+            </div>
+            <div id="menu-cameras-layout" hidden>
+              <div class="topbar-overflow-label">Cameras layout</div>
+              <div id="menu-cameras-cols" class="topbar-overflow-segment" role="group" aria-label="Cameras layout">
+                <button type="button" class="topbar-overflow-seg" data-cols="1" role="menuitemradio" aria-checked="true">1</button>
+                <button type="button" class="topbar-overflow-seg" data-cols="2" role="menuitemradio" aria-checked="false">2</button>
+                <button type="button" class="topbar-overflow-seg" data-cols="3" role="menuitemradio" aria-checked="false">3</button>
+              </div>
+            </div>
+            <div id="menu-sensors-org" hidden>
+              <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="false">
+                <input type="checkbox" id="menu-sensors-flat" />
+                <span>Do not use rooms for organization</span>
+              </label>
+            </div>
+  </div>
+
+  <div id="status" class="status" hidden></div>
+</div>
+<script src="app.js?v=0.1.0"></script>
+<script src="app-core.js?v=0.1.0"></script>
+<script src="app-post.js?v=0.1.0"></script>
+<script src="tablet.js?v=0.1.0"></script>
+<script src="app-post2.js?v=0.1.0"></script>
+<script src="app-post3.js?v=0.1.0"></script>
+<script src="app-holiday.js?v=0.1.0"></script>
+<script src="app-synagogue.js?v=0.1.0"></script>
+</body>
+</html>

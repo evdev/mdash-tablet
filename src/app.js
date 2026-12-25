@@ -773,12 +773,13 @@
   };
   const DRAWER_VIEWS = ["hub-mode", "security", "scenes"];
   // left and right hold view ids; wide is null, "left" or "right"; room is the open room's id.
-  const layout = { left: "lights", right: null, wide: null, room: null, drawer: false, menu: null };
+  const POLL_SAVER = 15000;
+  const stageLayout = { left: "lights", right: null, wide: null, room: null, drawer: false, menu: null, saver: false };
 
   function viewOn(id) {
-    if (DRAWER_VIEWS.includes(id)) return layout.drawer;
-    if (layout.left !== id && layout.right !== id) return false;
-    return !layout.wide || layout[layout.wide] === id;
+    if (DRAWER_VIEWS.includes(id)) return stageLayout.drawer;
+    if (stageLayout.left !== id && stageLayout.right !== id) return false;
+    return !stageLayout.wide || stageLayout[stageLayout.wide] === id;
   }
 
   function viewBody(id) {
@@ -2276,6 +2277,7 @@
         primeFavoriteSizesFromConfig(d.config.favorites, d.config.favoriteSizes);
       }
       applyEmbedConfigFromData(d, { allowDuringReorder: true });
+      postCall("applySaverConfig", d.config);
     }
     if (globalThis.__MLD) {
       const schedHook = globalThis.__MLD["applySchedules" + "FromData"];
@@ -3035,13 +3037,13 @@
     if (!colorSession) return;
     const { id, tab, k, h, s, level, changed } = colorSession;
     if (commit && changed) {
-      const rec = devMap.get(id);
+      const dev = devices.find((d) => d.i === id);
       if (tab === "ct") {
         sendCmd(id, "setCT", k);
-        if (rec) { rec.data.k = k; rec.data.s = 1; postCall("updateStates"); }
+        if (dev) { dev.k = k; dev.s = 1; postCall("updateStates"); }
       } else if (tab === "rgb") {
         sendCmd(id, "setColor", h + "," + s);
-        if (rec) { rec.data.h = h; rec.data.sat = s; rec.data.s = 1; postCall("updateStates"); }
+        if (dev) { dev.h = h; dev.sat = s; dev.s = 1; postCall("updateStates"); }
       } else if (tab === "level") {
         setLevelOptimistic(id, level);
         sendCmd(id, "setLevel", level);
@@ -5637,25 +5639,25 @@
 
   function updateCamerasLayoutMenuVisibility() {
     if (!MENU_CAMERAS_LAYOUT) return;
-    MENU_CAMERAS_LAYOUT.hidden = layout.menu !== "cameras";
+    MENU_CAMERAS_LAYOUT.hidden = stageLayout.menu !== "cameras";
   }
 
   function updateSensorsOrgMenuVisibility() {
     if (!MENU_SENSORS_ORG) return;
-    MENU_SENSORS_ORG.hidden = layout.menu !== "sensors";
+    MENU_SENSORS_ORG.hidden = stageLayout.menu !== "sensors";
   }
 
   function updateAddEmbedMenuVisibility() {
-    const show = layout.menu === "favorites";
+    const show = stageLayout.menu === "favorites";
     if (MENU_ADD_TILE) MENU_ADD_TILE.hidden = !show;
     else if (MENU_ADD_EMBED_BTN) MENU_ADD_EMBED_BTN.hidden = !show;
   }
 
   function updateReorderMenuLabel() {
     if (!MENU_REORDER_BTN) return;
-    MENU_REORDER_BTN.hidden = !["lights", "favorites", "cameras", "thermostats"].includes(layout.menu);
-    MENU_REORDER_BTN.textContent = layout.menu === "favorites" ? "Reorder/Resize"
-      : layout.menu === "lights" ? "Reorder rooms" : "Reorder";
+    MENU_REORDER_BTN.hidden = !["lights", "favorites", "cameras", "thermostats"].includes(stageLayout.menu);
+    MENU_REORDER_BTN.textContent = stageLayout.menu === "favorites" ? "Reorder/Resize"
+      : stageLayout.menu === "lights" ? "Reorder rooms" : "Reorder";
   }
 
   function applyCamerasCols(cols) {
@@ -5794,7 +5796,7 @@
         if (document.fullscreenElement) return true;
       } catch {}
       return !!document.querySelector(
-        ".quick-popup.open, .ct-popup.open, .tstat-popup.open, .music-master-popup.open, .confirm-popup.open, .pin-pad-popup.open, .dash-gate-popup.open, .camera-overlay-popup.open"
+        ".ct-popup.open, .tstat-popup.open, .music-master-popup.open, .confirm-popup.open, .pin-pad-popup.open, .dash-gate-popup.open, .camera-overlay-popup.open"
       );
     }
 
@@ -6089,7 +6091,7 @@
 
   function emptyState(html) {
     ROOMS_EL.innerHTML = html;
-    roomEls.clear(); devMap.clear();
+    roomEls.clear();
   }
 
   function loadingState() {
@@ -6191,7 +6193,7 @@
     const knownIds = new Set(rooms.map(r => r.id));
     const allIds = new Set(knownIds);
     for (const id of contentRoomIds()) allIds.add(id);
-    const hasUnassigned = groups.has(-1) || (outletsInLightsRooms() && outletsByRoom.has(-1)) || roomShowsClimate(-1);
+    const hasUnassigned = groups.has(-1) || (outletsInLightsRooms() && outletsByRoom.has(-1)) || hasContent(-1);
     let order;
     if (cfg.roomOrder?.length) {
       order = cfg.roomOrder.map(normalizeRoomId).filter(id => {
@@ -6222,7 +6224,8 @@
   }
 
   function getDefaultNavOrder() {
-    return ["lights", ...QUICK_NAV.map(n => n.popup)];
+    return ["lights", "favorites", "thermostats", "blinds", "fans", "outlets", "locks", "sensors", "music", "cameras",
+      "scheduling", "synagogue"];
   }
 
   function getDisplayNavOrder() {
@@ -6895,7 +6898,9 @@
   }
 
   function effectivePollInterval() {
-    const base = Math.max(2000, cfg.pollIntervalMs || POLL_DEFAULT);
+    let base = Math.max(2000, cfg.pollIntervalMs || POLL_DEFAULT);
+    // Nobody is tapping anything: ask the hub less often.
+    if (stageLayout.saver) base = Math.max(base, POLL_SAVER);
     if (cfg.useWebSocket && wsConnected) return Math.max(base, POLL_WS_FALLBACK);
     return base;
   }
@@ -7932,7 +7937,7 @@
 
   function renameSurface() {
     if (reorderMode) return null;
-    const key = layout.menu;
+    const key = stageLayout.menu;
     return ["lights", "room", "favorites", "outlets", "locks", "blinds", "fans", "sensors", "thermostats", "music"].includes(key) ? key : null;
   }
 
@@ -10655,9 +10660,7 @@
   }
 
   function refreshNotificationTiles() {
-    const root = viewBody("favorites");
-    if (!root) return;
-    for (const card of root.querySelectorAll(".fav-notif-card")) {
+    for (const card of document.querySelectorAll(".fav-notif-card")) {
       paintNotificationTileCard(card);
     }
   }
@@ -12566,16 +12569,6 @@
     }
   }
 
-  function stopFavEmbedStreams() {
-    disconnectFavEmbedObserver();
-    const roots = [viewBody("favorites")];
-    for (const root of roots) {
-      for (const iframe of root.querySelectorAll(".fav-embed-iframe")) {
-        try { iframe.src = "about:blank"; } catch {}
-      }
-    }
-  }
-
   function closeEmbedExpand() {
     if (!embedExpandState) return;
     const { cardEl, placeholder, restoreFocus } = embedExpandState;
@@ -13493,7 +13486,7 @@
     refreshFansView();
     refreshOutletsView();
     postCall("refreshRoomView");
-    if (layout.drawer) { renderHubModeView(); renderSecurityView(); }
+    if (stageLayout.drawer) { renderHubModeView(); renderSecurityView(); }
     if (viewOn("cameras") && isPost3Ready()) postCall("refreshCamerasView");
     if (viewOn("scheduling") && isPost3Ready()) postCall("renderSchedulerView");
     if (viewOn("synagogue")) renderSynagogueView();
@@ -13689,7 +13682,7 @@
     if (id === "lights") return searchRooms(q);
     if (id === "sensors" && sensorRoomEls.size) return searchSensors(q);
     // A room opened from a search for its name shows everything in it.
-    if (id === "room" && String(roomMap.get(layout.room) || "").toLowerCase().includes(q)) q = "";
+    if (id === "room" && String(roomMap.get(stageLayout.room) || "").toLowerCase().includes(q)) q = "";
     const items = viewBody(id).querySelectorAll("[data-name]");
     let any = !q || !items.length;
     for (const el of items) {
@@ -13703,7 +13696,7 @@
   function applySearch() {
     if (!SEARCH_EL) return;
     const q = SEARCH_EL.value.trim().toLowerCase();
-    for (const id of new Set([layout.left, layout.right])) {
+    for (const id of new Set([stageLayout.left, stageLayout.right])) {
       if (!id || !viewOn(id)) continue;
       const any = searchView(id, q);
       const pane = id === "lights" ? ROOMS_EL.closest(".pane") : viewBody(id).closest(".pane");
@@ -13757,7 +13750,7 @@
 
   function updateExpandAllBtn() {
     if (!EXPAND_ALL_BTN) return;
-    EXPAND_ALL_BTN.hidden = layout.menu !== "sensors" || !sensorRoomEls.size;
+    EXPAND_ALL_BTN.hidden = stageLayout.menu !== "sensors" || !sensorRoomEls.size;
     EXPAND_ALL_BTN.textContent = allSensorRoomsCollapsed() ? "Expand all rooms" : "Collapse all rooms";
   }
 
@@ -13793,7 +13786,7 @@
 
   if (MENU_REORDER_BTN) {
     MENU_REORDER_BTN.addEventListener("click", () => {
-      const view = layout.menu;
+      const view = stageLayout.menu;
       postCall("closePaneMenu");
       enterReorderMode(view);
     });
@@ -13802,7 +13795,7 @@
   const MENU_RENAME_BTN = document.getElementById("menu-rename");
   if (MENU_RENAME_BTN) {
     MENU_RENAME_BTN.addEventListener("click", () => {
-      const view = layout.menu;
+      const view = stageLayout.menu;
       postCall("closePaneMenu");
       enterRenameMode(view);
     });
