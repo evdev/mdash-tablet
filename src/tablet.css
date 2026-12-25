@@ -32,6 +32,7 @@ body { min-height: 0; overflow: hidden; overscroll-behavior: none; }
 }
 .rail .rail-btn svg { width: 25px; height: 25px; flex-shrink: 0; }
 .rail-label { max-width: 100%; font-size: 10.5px; font-weight: 650; line-height: 1.2; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail .rail-btn { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .rail-foot { padding-top: 8px; border-top: 1px solid var(--stroke); }
 .main-menu { top: auto; bottom: 0; left: calc(100% + 14px); right: auto; width: 290px; max-height: calc(100dvh - 24px); }
 
@@ -236,6 +237,7 @@ button.attention-row:hover { border-color: var(--stroke-2); }
   background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .4s var(--ease);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+.saver.is-leaving { pointer-events: auto; }
 .saver.is-on { opacity: 1; pointer-events: auto; transition-duration: .8s; }
 html.saver-on #app { visibility: hidden; }
 .saver-board {

@@ -194,7 +194,11 @@ assert(js.includes("new Set(schedIdList(schedDraft.action.devices))"), "thermost
 }
 assert(/ac\.target === "thermostats"[\s\S]{0,300}thermostatSettingError\(ac\)/.test(js), "save must check thermostat setpoints before sending");
 assert(js.includes("schedTstatRangeError(ac)"), "save must check each thermostat's dial range");
-assert(/if \(!schedDraft\) renderSchedulerActive\(\)/.test(js), "poll refresh must not rebuild an open schedule editor");
+assert(/function refreshSchedList\(\) \{\s*if \(schedDraft \|\|/.test(js), "poll refresh must not rebuild an open schedule editor");
+{
+  const apply = js.slice(js.indexOf("function applySchedulesFromData("), js.indexOf("function schedListSignature("));
+  assert(apply.includes("refreshSchedList()") && !apply.includes("renderSchedulerActive()"), "a poll must redraw schedules only through refreshSchedList");
+}
 assert(js.includes("function holidaySubviewIsSettled("), "an open Shabbat screen must be recognized");
 {
   const settled = js.slice(js.indexOf("function holidaySubviewIsSettled("), js.indexOf("function renderSchedulerView("));

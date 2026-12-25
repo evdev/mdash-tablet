@@ -774,7 +774,9 @@
   const DRAWER_VIEWS = ["hub-mode", "security", "scenes"];
   // left and right hold view ids; wide is null, "left" or "right"; room is the open room's id.
   const POLL_SAVER = 15000;
-  const stageLayout = { left: "lights", right: null, wide: null, room: null, drawer: false, menu: null, saver: false };
+  const HUB_LOST_MS = 30000;
+  // heardAt: when the hub last answered. lost: it has not answered for a while.
+  const stageLayout = { left: "lights", right: null, wide: null, room: null, drawer: false, menu: null, saver: false, heardAt: Date.now(), lost: false };
 
   function viewOn(id) {
     if (DRAWER_VIEWS.includes(id)) return stageLayout.drawer;
@@ -2227,6 +2229,7 @@
     if (!r.ok) {
       const err = new Error("HTTP " + r.status);
       err.status = r.status;
+      try { err.detail = (await r.json())?.error; } catch {}
       throw err;
     }
     let data;
@@ -13476,6 +13479,8 @@
     }
   }
 
+  let drawerSig = "";
+
   function refreshOpenViews() {
     refreshFavoritesView();
     refreshThermostatsView();
@@ -13486,9 +13491,16 @@
     refreshFansView();
     refreshOutletsView();
     postCall("refreshRoomView");
-    if (stageLayout.drawer) { renderHubModeView(); renderSecurityView(); }
+    // Only when something changed, so that a tap never lands on a button that was just replaced.
+    const drawerNow = JSON.stringify([hubModes, currentHubMode, hsmEnabled, hsmStatus, hsmAlert, hsmAlertDesc, hsmPinRequired]);
+    if (stageLayout.drawer && drawerNow !== drawerSig) {
+      drawerSig = drawerNow;
+      renderHubModeView();
+      renderSecurityView();
+    }
     if (viewOn("cameras") && isPost3Ready()) postCall("refreshCamerasView");
-    if (viewOn("scheduling") && isPost3Ready()) postCall("renderSchedulerView");
+    // Its own data decides when the scheduler is drawn again: see refreshSchedList.
+    if (viewOn("scheduling") && isPost3Ready() && !viewBody("scheduling").classList.contains("quick-body-scheduler")) postCall("renderSchedulerView");
     if (viewOn("synagogue")) renderSynagogueView();
   }
 
@@ -13980,6 +13992,8 @@
     const schedulerEpoch = postCall("schedulerResponseEpoch");
     try {
       const d = await fetchData();
+      stageLayout.heardAt = Date.now();
+      stageLayout.lost = false;
       if (!isCurrentDataFetch(d)) return;
       refreshLocalUrlFromConfig();
       updateLocalModeMenuUI();
@@ -13987,6 +14001,7 @@
       retainPost3PendingData(d, schedulerEpoch);
       setStatus("");
     } catch (e) {
+      stageLayout.lost = Date.now() - stageLayout.heardAt > HUB_LOST_MS;
       setStatus("Cannot reach hub", true);
     }
   }
@@ -17131,9 +17146,13 @@
   let schedEditingId = null;
   let schedNameCustom = false;
 
+  let schedulesError = "";   // why the list could not be read, in the hub's words
+  let schedRenderedSig = "";
+
   function applySchedulesResponse(res) {
     const list = Array.isArray(res) ? res : res?.schedules;
     if (!Array.isArray(list)) return;
+    schedulesError = "";
     schedules = list;
     schedulesLoadState = "loaded";
     schedulesLoadedAt = Date.now();
@@ -17179,16 +17198,35 @@
     schedUse24Hour = data.schedUse24Hour === true;
     holidaysAvailable = data.holidaysAvailable === true;
     if (viewOn("scheduling") && schedulerEnabled) {
-      if (schedulesCloudOmitted) void ensureSchedulesLoaded();
-      // A poll must not wipe an open editor. Cancel still shows the updated list.
-      if (!schedDraft) renderSchedulerActive();
+      if (schedulesCloudOmitted) syncSchedules();
+      else refreshSchedList();
     }
   }
+
+  function schedListSignature() {
+    const names = thermostats.concat(locks, windowShades, ceilingFans).map((d) => d.n);
+    return JSON.stringify([schedules, schedulesLoadState, schedulesError, schedUse24Hour, holidaysAvailable, !!globalThis.mldHoliday,
+      names, Math.floor(Date.now() / 60000)]);
+  }
+
+  // A poll must not wipe an open editor, or replace a button that is being tapped.
+  function refreshSchedList() {
+    if (schedDraft || !viewOn("scheduling") || schedListSignature() === schedRenderedSig) return;
+    renderSchedulerActive();
+  }
+
+  // Schedules kept by the phone dashboard: read them again while they are on screen, so an
+  // edit made there shows up here.
+  function syncSchedules() {
+    if (!schedulesCloudOmitted || document.hidden || stageLayout.saver || schedDraft || !viewOn("scheduling")) return;
+    void ensureSchedulesLoaded().then(refreshSchedList);
+  }
+  setInterval(syncSchedules, 5000);
 
   async function ensureSchedulesLoaded(opts) {
     if (!schedulerEnabled) return;
     const force = !!(opts && opts.force);
-    if (!force && schedulesLoadState === "loaded" && (!schedulesCloudOmitted || Date.now() - schedulesLoadedAt < 15e3)) return;
+    if (!force && schedulesLoadState === "loaded" && (!schedulesCloudOmitted || Date.now() - schedulesLoadedAt < (isLocalOrigin() ? 4500 : 15e3))) return;
     if (schedulesMutationPending) return;
     if (schedulesLoadPromise) return schedulesLoadPromise;
     const had = schedulesLoadState === "loaded";
@@ -17201,6 +17239,7 @@
     }).catch((e) => {
       if (epoch !== schedulesRefreshEpoch) return;
       console.warn("mDash Tablet: schedules fetch failed", e);
+      schedulesError = String(e?.detail || "");
       if (!had) schedulesLoadState = "error";
     }).finally(() => { schedulesLoadPromise = null; });
     return schedulesLoadPromise;
@@ -18021,6 +18060,7 @@
       parkedHoliday = null;
       body.appendChild(renderSchedList(keptHoliday));
     }
+    schedRenderedSig = schedListSignature();
     applySearch();
   }
 
@@ -18064,7 +18104,7 @@
     }
     if (schedulesLoadState === "error" && !schedules.length) {
       const empty = ce("p", "sched-empty");
-      empty.textContent = "Couldn\u2019t load schedules. ";
+      empty.textContent = (schedulesError || "Couldn\u2019t load schedules.") + " ";
       const retry = ce("button", "ghost-btn");
       retry.type = "button";
       retry.textContent = "Retry";
@@ -18085,6 +18125,11 @@
       return wrap;
     }
 
+    if (schedulesError) {
+      const old = ce("p", "sched-hint");
+      old.textContent = "This list may be out of date. " + schedulesError;
+      wrap.appendChild(old);
+    }
     const list = ce("div", "sched-list");
     for (const s of schedules) {
       list.appendChild(renderSchedRow(s));
@@ -18602,7 +18647,7 @@
     ].filter((o) => o.list.length || currentTarget === o.k);
     const opts = [
       { k: "lights", label: "Lights" },
-      ...(outlets.length ? [{ k: "outlets", label: "Outlets" }] : []),
+      ...(outlets.length || currentTarget === "outlets" ? [{ k: "outlets", label: "Outlets" }] : []),
       { k: "thermostats", label: "Thermostats" },
       ...deviceOpts.map(({ k, label }) => ({ k, label })),
       { k: "hubMode", label: "Hub mode" }
@@ -18650,6 +18695,14 @@
     else wrap.appendChild(section);
   }
 
+  // A shared schedule can hold devices that only the phone dashboard has selected.
+  function schedDevicesElsewhere(ac) {
+    const here = { lights: devices, outlets, locks, blinds: windowShades, fans: ceilingFans, thermostats }[ac.target];
+    if (!here) return 0;
+    const ids = ac.target === "thermostats" ? schedIdList(ac.devices) : (ac.states || []).map((s) => String(s?.id));
+    return ids.filter((id) => !here.some((d) => String(d.i) === id)).length;
+  }
+
   function renderSchedStep3() {
     const wrap = ce("div", "sched-step");
     const t = schedDraft.action.target;
@@ -18662,6 +18715,13 @@
     else if (t === "hubMode") {
       const hubModeAction = renderSchedHubModeAction();
       if (hubModeAction) wrap.appendChild(hubModeAction);
+    }
+    const elsewhere = schedDevicesElsewhere(schedDraft.action);
+    if (elsewhere) {
+      const note = ce("p", "sched-hint sched-elsewhere");
+      note.textContent = elsewhere === 1 ? "Also controls 1 device that is not on this tablet. It stays in the schedule."
+        : "Also controls " + elsewhere + " devices that are not on this tablet. They stay in the schedule.";
+      wrap.appendChild(note);
     }
     wrap.appendChild(schedNavRow("Back", () => { schedStep = 2; renderSchedulerActive(); }, schedEditingId ? "Save" : "Create", saveSchedule));
     return wrap;

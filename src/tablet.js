@@ -22,6 +22,7 @@
   const CLOCK_EL = byId("desk-clock");
   const DATE_EL = byId("desk-date");
   const LAYOUT_KEY = "mdt_layout";
+  const HOLD_MS = 500;
   const NARROW_PX = 720; // below this the stage shows one pane at a time
 
   const ICON = {
@@ -30,6 +31,7 @@
     split: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M12 5v14"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   };
+  const LOST_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5v5M12 17.2v.1M10.3 4.2 2.8 17.4A2 2 0 0 0 4.5 20.4h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/></svg>';
   const CENTRAL = {
     thermostats: "tstat-central-btn", music: "music-central-btn", blinds: "blinds-central-btn", fans: "fan-central-btn",
   };
@@ -218,15 +220,74 @@
     applyLayout();
   }
 
+  // Put a view in the main place. The one beside it stays, or trades places if it was that one.
+  function openMain(id) {
+    if (layout.left === id && viewOn(id)) {
+      pane(id).body.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (layout.right === id) {
+      layout.right = layout.left;
+      split = 1 - split;
+    }
+    layout.left = id;
+    if (layout.wide) layout.wide = "left";
+    applyLayout();
+  }
+
+  // A press on the side menu changes the main view. Holding opens the view beside it, or
+  // closes it there.
   function railTap(id) {
     if (APP.classList.contains("reorder-mode")) return;
     if (M.isRenameMode()) M.exitRenameMode();
-    if (viewOn(id)) {
-      if (layout.right) closeView(id);
-      else pane(id).body.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-    openView(id);
+    openMain(id);
+  }
+
+  function railHold(id) {
+    if (busy()) return;
+    if (layout.right === id && viewOn(id)) closeView(id);
+    else if (layout.left === id) M.flash(VIEW_LABELS[id] + " is already the main view");
+    else openView(id);
+  }
+
+  function setupRailHold() {
+    const nav = document.querySelector(".quick-nav");
+    let timer = null;
+    let from = null;
+    let held = false;
+    const viewOf = (target) => {
+      for (const [id, rec] of M.navEls) if (rec.btn?.contains(target)) return id;
+      return null;
+    };
+    const cancel = () => { clearTimeout(timer); from = null; };
+    const hold = (id) => { held = true; M.hapticTap(); railHold(id); };
+    nav.addEventListener("pointerdown", (e) => {
+      cancel();
+      held = false;
+      const id = viewOf(e.target);
+      if (!id || e.button || busy()) return;
+      from = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => { from = null; hold(id); }, HOLD_MS);
+    });
+    nav.addEventListener("pointermove", (e) => {
+      if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) cancel();
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) nav.addEventListener(type, cancel);
+    nav.addEventListener("contextmenu", (e) => e.preventDefault());
+    nav.addEventListener("keydown", (e) => {
+      const id = e.key === "Enter" && e.shiftKey ? viewOf(e.target) : null;
+      if (!id) return;
+      e.preventDefault();
+      railHold(id);
+    });
+    // The click that ends a hold is not a press.
+    nav.addEventListener("click", (e) => {
+      if (!held) return;
+      held = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    for (const [id, rec] of M.navEls) if (rec.btn) rec.btn.title = VIEW_LABELS[id] + ". Hold to open it beside the main view";
   }
 
   function toggleWide(id) {
@@ -439,8 +500,9 @@
     const many = (n, one, more) => (n === 1 ? one : n + " " + more);
     const meta = SENSOR_TYPE_META;
     const type = (t) => d.sensors.filter((s) => s.t === t && sensorDisplay(s).alert);
-    if (type("leak").length) out.push(["Water", meta.leak.svg, "danger"]);
-    if (type("smoke").length) out.push(["Smoke", meta.smoke.svg, "danger"]);
+    const danger = new Map(d.sensors.flatMap(hazards));
+    if (danger.has("leak")) out.push(["Water", meta.leak.svg, "danger"]);
+    if (danger.has("smoke")) out.push([danger.get("smoke") === "CO" ? "CO" : "Smoke", meta.smoke.svg, "danger"]);
     const unlocked = d.locks.filter((l) => !M.effectiveLock(l)).length;
     if (d.locks.length) out.push(unlocked ? [many(unlocked, "Unlocked", "unlocked"), LOCK_OPEN_SVG, "warn"] : ["Locked", LOCK_CLOSED_SVG, ""]);
     const openDoors = d.garages.filter((g) => M.garageIsOpen(g)).length;
@@ -561,6 +623,22 @@
     paintRoomState();
   }
 
+  // Water, smoke and CO a sensor reports now, as [type, word]. A device chosen as another kind of
+  // sensor reports them among its other readings.
+  function hazards(s) {
+    const out = [];
+    const shows = s.t === "leak" || s.t === "smoke" ? sensorDisplay(s) : null;
+    if (shows?.alert) out.push([s.t, shows.pill || shows.hero]);
+    for (const e of s.ex || []) {
+      const v = String(e.v || "").toLowerCase();
+      const hit = e.k === "water" && v === "wet" ? ["leak", "Wet"]
+        : e.k === "smoke" && v === "detected" ? ["smoke", "Smoke detected"]
+        : e.k === "carbonmonoxide" && v === "detected" ? ["smoke", "CO"] : null;
+      if (hit && !out.some((o) => o[0] === hit[0])) out.push(hit);
+    }
+    return out;
+  }
+
   // ---------- what needs attention ----------
   // Shared by the drawer and the screensaver. urgent: shown over everything.
   function attention() {
@@ -570,11 +648,14 @@
     if (M.hsmEnabled && hsmHasActiveAlert(M.hsmAlert)) {
       add(true, hsmAlertLabel(M.hsmAlert, M.hsmAlertDesc), "Security", SECURITY_SVG, "security");
     }
+    // Everything below is only as new as the hub's last answer.
+    if (layout.lost) {
+      const since = new Date(layout.heardAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      out.push({ lost: true, text: "Cannot reach the hub", meta: "Showing how things were at " + since, svg: LOST_SVG });
+    }
     const list = M.mergedSensorList ? M.mergedSensorList() : [];
     for (const s of list) {
-      if (s.t !== "leak" && s.t !== "smoke") continue;
-      const shows = sensorDisplay(s);
-      if (shows.alert) add(true, s.n + ": " + shows.hero, where(s), SENSOR_TYPE_META[s.t].svg, "sensors");
+      for (const [t, word] of hazards(s)) add(true, s.n + ": " + word, where(s), SENSOR_TYPE_META[t].svg, "sensors");
     }
     for (const l of M.locks) {
       if (M.effectiveLock(l)) continue;
@@ -751,7 +832,7 @@
         attentionBox.appendChild(attentionRow(a, DRAWER_VIEWS.includes(a.view) || !hasContent(a.view) ? null : () => {
           M.hapticTap();
           closeDrawer();
-          openView(a.view);
+          if (!viewOn(a.view)) openMain(a.view);
         }));
       }
     }
@@ -776,6 +857,7 @@
   pane("lights");
   setupDivider();
   setupHandle();
+  setupRailHold();
   HOUSE_BTN.addEventListener("click", () => { M.hapticTap(); layout.drawer ? closeDrawer() : openDrawer(); });
   BACKDROP.addEventListener("click", closeDrawer);
   document.addEventListener("keydown", (e) => {

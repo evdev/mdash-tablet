@@ -59,8 +59,27 @@ async function panes() {
   let left = await box(page, ".pane.is-left");
   let right = await box(page, ".pane.is-right");
   check(left && right && Math.abs(left.width - right.width) < 4, "two views share the width equally");
+  const hold = async (id) => {
+    const b = await box(page, "#quick-" + id);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await page.mouse.up();
+  };
+  const titles = () => page.evaluate(() => ["is-left", "is-right"].map((c) => document.querySelector(".pane." + c + " .quick-title")?.textContent || null).join());
+  await page.click("#quick-locks");
+  check(await titles() === "Locks,Favorites", "a press on the side menu changes the main view: " + await titles());
+  await page.click("#quick-favorites");
+  check(await titles() === "Favorites,Locks", "a press on the second view makes it the main one: " + await titles());
+  await page.click("#quick-lights");
+  await hold("locks");
+  check(await titles() === "Lights,", "holding the second view closes it: " + await titles());
+  await hold("music");
+  check(await titles() === "Lights,Music", "holding opens a view beside the main one: " + await titles());
+  await hold("lights");
+  check(await titles() === "Lights,Music", "holding the main view changes nothing: " + await titles());
   for (const id of ["thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras", "scheduling", "favorites"]) {
-    await page.click("#quick-" + id);
+    await hold(id);
     await page.waitForTimeout(150);
     const open = await page.locator(".pane.is-right .pane-body > *").count();
     const over = await page.evaluate(() => [...document.querySelectorAll(".pane-body")].some((b) => b.scrollWidth > b.clientWidth + 1));
@@ -108,6 +127,46 @@ async function slowScript() {
   await page.context().close();
 }
 
+// Schedules kept by the phone dashboard arrive separately from the other data.
+async function sharedSchedules() {
+  let answer = { json: { ok: true, schedules: [{ id: "a", name: "Porch", enabled: true, summary: "Daily", trigger: { kind: "daily", time: "08:00" }, action: { target: "outlets", states: [{ id: 99901, on: true }, { id: 99902, on: false }] } }] } };
+  const page = await open(1280, 800, async (p) => {
+    await p.route((u) => u.pathname === "/data", async (r) => {
+      const d = await (await r.fetch()).json();
+      d.schedules = null;
+      d.outlets = [];
+      await r.fulfill({ json: d });
+    });
+    await p.route((u) => u.pathname === "/schedules", (r) => r.fulfill(answer));
+  });
+  await dismissNotice(page);
+  await page.click("#quick-scheduling");
+  await page.locator(".sched-row-name", { hasText: "Porch" }).waitFor();
+  const row = page.locator(".sched-row", { hasText: "Porch" });
+  await page.waitForTimeout(1000);
+  const same = await row.elementHandle();
+  await page.waitForTimeout(5500);
+  check(await same.evaluate((e) => e.isConnected) || new Date().getSeconds() < 7, "a poll without changes leaves the list alone");
+  answer.json.schedules[0].name = "Porch, later";
+  await page.locator(".sched-row-name", { hasText: "Porch, later" }).waitFor({ timeout: 12000 });
+  check(true, "an edit made on the phone dashboard shows up by itself");
+  await row.locator("button", { hasText: "Edit" }).click();
+  const editor = await page.locator(".sched-nav").first().elementHandle();
+  answer.json.schedules[0].name = "Porch, changed meanwhile";
+  await page.waitForTimeout(6500);
+  check(await editor.evaluate((e) => e.isConnected), "an edit made on the phone does not disturb an open editor");
+  for (let i = 0; i < 2; i++) await page.locator(".sched-nav button", { hasText: "Next" }).click();
+  check((await page.locator(".sched-elsewhere").innerText()).includes("2 devices"), "devices only the phone dashboard has stay in the schedule");
+  const saved = page.waitForRequest((r) => r.url().includes("schedules/save"));
+  await page.locator(".sched-nav button", { hasText: "Save" }).click();
+  check((await saved).postDataJSON().action.states.length === 2, "saving keeps them");
+  answer = { status: 409, json: { ok: false, error: "The phone dashboard has a different password." } };
+  await page.reload();
+  await page.locator(".sched-empty", { hasText: "different password" }).waitFor({ timeout: 12000 });
+  check(!page.errors.length, "a refusal says why");
+  await page.context().close();
+}
+
 async function saver() {
   const page = await open(1280, 800, (p) => p.clock.install());
   await dismissNotice(page);
@@ -124,6 +183,24 @@ async function saver() {
   await page.clock.runFor(1500);
   check(!(await page.locator(".saver").count()) && await off.isVisible(), "one tap brings the dashboard back");
   check(!sent.length, "that tap switches nothing: " + sent.join(" "));
+  await menu(page, "#menu-saver-now");
+  await page.clock.runFor(1500);
+  await page.mouse.click(...at);
+  await page.clock.runFor(200);
+  await page.mouse.click(...at);
+  await page.clock.runFor(1000);
+  check(!sent.length && !(await page.locator(".saver").count()), "neither does a double tap: " + sent.join(" "));
+  await page.route((u) => u.pathname === "/data", (r) => r.abort());
+  await menu(page, "#menu-saver-now");
+  for (let i = 0; i < 5; i++) { await page.clock.runFor(16000); await page.waitForTimeout(60); }
+  check((await page.locator(".saver-urgent").innerText()).includes("Cannot reach the hub"), "the screensaver says when the hub stops answering");
+  await page.unroute((u) => u.pathname === "/data");
+  await page.unrouteAll();
+  await page.route("**/api.open-meteo.com/**", (r) => r.abort());
+  await page.mouse.click(...at);
+  await page.clock.runFor(2000);
+  await page.waitForTimeout(150);
+  await page.clock.runFor(2000);
 
   await menu(page, "#menu-saver");
   const start = await page.locator(".saver-widget").count();
@@ -148,7 +225,7 @@ async function saver() {
 }
 
 try {
-  await Promise.all([panes(), sizes(), slowScript()]);
+  await Promise.all([panes(), sizes(), slowScript(), sharedSchedules()]);
   await saver();
 } catch (e) {
   failures++;
