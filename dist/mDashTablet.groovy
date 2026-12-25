@@ -150,8 +150,8 @@ def mainPage() {
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "outletSwitches", "capability.switch", title: "Outlets",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
-            input "outletsSeparateTab", "bool", title: "Show outlets in separate Outlets tab", defaultValue: false, submitOnChange: true
-            paragraph "<small>Outlets may also appear in the lights list. With <b>separate Outlets tab</b> off, outlets show in room cards; when on, they move to the Outlets quick-nav tab. Room On/Off never controls outlets.</small>"
+            input "outletsSeparateTab", "bool", title: "Show outlets in separate Outlets view", defaultValue: false, submitOnChange: true
+            paragraph "<small>Outlets may also appear in the lights list. With <b>separate Outlets view</b> off, outlets show in room cards; when on, they move to the Outlets view. Room On/Off never controls outlets.</small>"
         }
         section(sectionTitleWithCount("Climate", climateCount), hideable: true, hidden: climateSectionCollapsed()) {
             input "thermostats", "capability.thermostat", title: "Select your thermostats",
@@ -159,12 +159,12 @@ def mainPage() {
             input "ecobeeThermostats", "device.EcobeeThermostat", title: "Ecobee thermostats (built-in Hubitat driver)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             paragraph "<small>Hubitat's built-in <b>Ecobee Thermostat</b> driver is its own device type. Select those thermostats in the second list. Remote Ecobee sensors stay under Temperature sensors.</small>"
-            input "thermostatsPopupEnabled", "bool", title: "Show thermostats in dashboard quick menu", defaultValue: true, submitOnChange: true
+            input "thermostatsPopupEnabled", "bool", title: "Show thermostats in the side menu", defaultValue: true, submitOnChange: true
             input "tempSensors", "capability.temperatureMeasurement", title: "Temperature sensors (display only)",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "roomClimateEnabled", "bool", title: "Show temperature and thermostat on room cards",
                 defaultValue: true, submitOnChange: true
-            paragraph "<small>When <b>quick menu</b> or <b>room cards</b> is off, thermostats and temperature sensors remain available in their other views. Multi-sensors selected under Sensors that report temperature also show on Lights room cards.</small>"
+            paragraph "<small>When <b>side menu</b> or <b>room cards</b> is off, thermostats and temperature sensors remain available in their other views. Multi-sensors selected under Sensors that report temperature also show on Lights room cards.</small>"
         }
         section(sectionTitleWithCount("Shades, fans & media", shadesMediaCount), hideable: true, hidden: shadesMediaSectionCollapsed()) {
             input "windowShades", "capability.windowShade", title: "Shades & blinds (Window Shade drivers)",
@@ -186,7 +186,7 @@ def mainPage() {
             paragraph "<small>The Music tab only lists devices you can control from the dashboard (play/pause/stop or volume). TTS-only Bluetooth speakers are not shown — use Rule Machine to speak or play a track. C-8 Pro <b>BTHome</b> sensors belong under Sensors, not here.</small>"
         }
         section(sectionTitleWithCount("Locks & garage", locksCount), hideable: true, hidden: locksSectionCollapsed()) {
-            paragraph "<small>Locks and garage doors appear in the Locks dashboard popup.</small>"
+            paragraph "<small>Locks and garage doors appear in the Locks view.</small>"
             input "locks", "capability.lock", title: "Locks",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "garageDoors", "capability.garageDoorControl", title: "Garage door openers",
@@ -198,7 +198,7 @@ def mainPage() {
             }
         }
         section(sectionTitleWithCount("Sensors", sensorsCount), hideable: true, hidden: sensorsSectionCollapsed()) {
-            paragraph "<small>Sensors appear in the Sensors popup. Multi-sensors may overlap with other pickers; temperature + humidity or illuminance merge into one tile. Alert types (motion, contact, etc.) stay primary with other readings in the footer. C-8 Pro <b>BTHome</b> / Shelly BLU devices use the matching typed lists (motion, contact, temperature, …); occupancy-only and button devices go under <b>Other / generic sensors</b>.</small>"
+            paragraph "<small>Sensors appear in the Sensors view. Multi-sensors may overlap with other pickers; temperature + humidity or illuminance merge into one tile. Alert types (motion, contact, etc.) stay primary with other readings in the footer. C-8 Pro <b>BTHome</b> / Shelly BLU devices use the matching typed lists (motion, contact, temperature, …); occupancy-only and button devices go under <b>Other / generic sensors</b>.</small>"
             input "motionSensors", "capability.motionSensor", title: "Motion sensors",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
             input "shockSensors", "capability.accelerationSensor", title: "Shock / glass-break sensors",
@@ -337,9 +337,9 @@ def mainPage() {
         section("Dashboard options — advanced", hideable: true, hidden: true) {
             input "pollSec", "number", title: "Refresh interval (seconds)", defaultValue: 5, required: false, range: "2..60"
             input "enableWs", "bool", title: "Enable real-time updates on local network (eventsocket)", defaultValue: true, required: false
-            input "hubModePopupEnabled", "bool", title: "Show hub mode in dashboard quick menu", defaultValue: true, submitOnChange: true
-            input "scenesPopupEnabled", "bool", title: "Show scenes in dashboard quick menu", defaultValue: true, submitOnChange: true
-            paragraph "<small>Hub mode and scene toggles only hide quick-nav buttons; scheduler and other features still use them.</small>"
+            input "hubModePopupEnabled", "bool", title: "Show hub mode in the house drawer", defaultValue: true, submitOnChange: true
+            input "scenesPopupEnabled", "bool", title: "Show scenes in the house drawer", defaultValue: true, submitOnChange: true
+            paragraph "<small>Hub mode and scene options only hide them in the drawer; the scheduler and other features still use them.</small>"
             input "schedulerDisabled", "bool",
                 title: "Hide scheduler (also stops schedules from running)",
                 defaultValue: false, submitOnChange: true

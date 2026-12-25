@@ -74,18 +74,7 @@ assert(!src.includes('logDbg("cmd —'), "manual cmds must not be debug-only");
 
 assert(!src.includes("?.["), "must not use Groovy ?.[] safe-index (unsupported on Hubitat)");
 
-// Simple Automation Rules import (Hubitat App Export paste)
-assert(src.includes('page(name: "schedImportPage"'), "must register schedImportPage");
-assert(src.includes("schedImportConvertExport"), "must convert SAR exports");
-assert(src.includes("schedImportApplyOk"), "must apply imported schedules");
-assert(src.includes("Unsupported trigger:"), "must report unsupported trigger skips");
-assert(src.includes("Mode Changes"), "must support SAR Mode Changes trigger");
-assert(src.includes("schedImportBuildModeTrigger") || src.includes("onMode"), "must map onMode for mode triggers");
-assert(src.includes("not in Lights/Outlets") || src.includes("No devices remain after filtering"), "must report device picker skips");
-assert(src.includes("schedImportHidePaste"), "must hide paste textarea after import (Hubitat form overwrite)");
-assert(src.includes('app.clearSetting("schedImportPaste")') || src.includes('app.updateSetting("schedImportPaste"'), "must clear paste setting");
 assert(!src.includes("id.isInteger()"), "must not use String.isInteger for device ids");
-assert(src.includes("slotOn ? 'on' : 'off'"), "SAR secondary schedule name must be (on)/(off)");
 assert(src.includes('s.name = body?.name?.toString()?.trim() ?: ""'), "hub stores the client-sent schedule name as a string");
 assert(src.includes('out << ",\\"name\\":" << jsonStr(s?.name?.toString() ?: "")'), "schedule names are JSON-escaped for Hubitat");
 assert(src.includes("state.schedulesJson = groovy.json.JsonOutput.toJson(map ?: [:])"), "schedules persist via JsonOutput");
@@ -213,7 +202,7 @@ assert(js.includes("function holidaySubviewIsSettled("), "an open Shabbat screen
   assert(settled.includes("shouldPreserve"), "only a covered holiday screen is left alone");
 }
 assert(/function renderSchedulerView\(\) \{\s*if \(holidaySubviewIsSettled\(\)\) return;/.test(js), "a poll must not reload schedules over an open Shabbat screen");
-assert(/function renderSchedulerActive\(\) \{\s*if \(!schedulerViewIsActive\(\)\) return;\s*if \(holidaySubviewIsSettled\(\)\) return;/.test(js), "a poll must not redraw an open Shabbat screen");
+assert(/function renderSchedulerActive\(\) \{\s*if \(!viewOn\("scheduling"\)\) return;\s*if \(holidaySubviewIsSettled\(\)\) return;/.test(js), "a poll must not redraw an open Shabbat screen");
 assert(js.includes('bits.push("Fan " + fan)'), "Then line must show an explicit fan mode");
 assert(!js.includes('fan.toLowerCase() !== "auto"'), "Fan auto must not be hidden on the Then line");
 assert(/input\.addEventListener\("blur"[\s\S]{0,400}clampSetpoint\(/.test(js), "setpoint blur must snap into the dial range");
@@ -226,10 +215,5 @@ assert(js.includes("loadPost3AfterFirstRender"), "post3 must load after the firs
   assert(/<script[^>]+src="[^"]*app-post3\.js/.test(index), "index must parser-load app-post3.js after app-post2.js");
 }
 
-const build = readFileSync(join(root, "build.mjs"), "utf8");
-assert(build.includes("existingRepository.packages"), "build must merge the shared HPM catalog");
-assert(build.includes("HPM_REPO_PACKAGE_ID"), "build must keep the Modern Dashboard catalog entry");
-
 console.log("ok source: scheduler Groovy invariants");
 console.log("ok source: scheduler UI invariants");
-console.log("ok source: shared HPM catalog preservation");

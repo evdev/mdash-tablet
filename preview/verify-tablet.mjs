@@ -52,7 +52,6 @@ async function menu(page, id) {
   await page.click("#topbar-overflow-btn");
   await page.click(id);
 }
-const lights = (page) => page.evaluate(() => fetch("data").then((r) => r.json()).then((d) => d.devices.filter((x) => x.s).length));
 
 async function panes() {
   const page = await open(1280, 800);
@@ -104,7 +103,8 @@ async function saver() {
   const page = await open(1280, 800, (p) => p.clock.install());
   await dismissNotice(page);
   await page.clock.runFor(2000);
-  const before = await lights(page);
+  const sent = [];
+  page.on("request", (r) => { if (r.method() !== "GET" || /\/(cmd|all|room|bulk)/.test(r.url())) sent.push(r.url()); });
   await page.clock.runFor(4 * 60000);
   check(!(await page.locator(".saver").count()), "no screensaver after four minutes");
   await page.clock.runFor(75000);
@@ -114,7 +114,7 @@ async function saver() {
   await page.mouse.click(...at);
   await page.clock.runFor(1500);
   check(!(await page.locator(".saver").count()) && await off.isVisible(), "one tap brings the dashboard back");
-  check((await lights(page)) === before, "that tap switches nothing");
+  check(!sent.length, "that tap switches nothing: " + sent.join(" "));
 
   await menu(page, "#menu-saver");
   const start = await page.locator(".saver-widget").count();

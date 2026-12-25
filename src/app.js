@@ -3047,9 +3047,9 @@
       } else if (tab === "level") {
         setLevelOptimistic(id, level);
         sendCmd(id, "setLevel", level);
-        if (rec) {
-          rec.data.l = level;
-          rec.data.s = level > 0 ? 1 : 0;
+        if (dev) {
+          dev.l = level;
+          dev.s = level > 0 ? 1 : 0;
           postCall("updateStates");
         }
       }

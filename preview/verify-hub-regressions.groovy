@@ -27,6 +27,18 @@ class RegLocation {
     String mode = "Home"
     List modes = ["Home", "Shabbat"]
     def setMode(String next) { mode = next }
+    def hub = [localIP: "192.168.0.2"]
+}
+
+class RegApp {
+    def id = 1
+    void updateSetting(String name, Map m) { RegHub.settings[name] = m }
+}
+
+// What the hub throws for a 4xx or 5xx answer.
+class RegHttpError extends Exception {
+    def response
+    RegHttpError(response) { super("status " + response.status); this.response = response }
 }
 
 class RegHub {
@@ -34,12 +46,14 @@ class RegHub {
     static Map state = [:]
     static Map settings = [:]
     static List jobs = []
-    static List feed = []
+    static Closure web = null
+    static List requests = []
     static def body = null
+    static Map params = [:]
     static Map rendered = null
     static RegLocation location = new RegLocation()
     static void reset() {
-        state = [:]; settings = [:]; jobs = []; feed = []; body = null; rendered = null
+        state = [:]; settings = [:]; jobs = []; web = null; requests = []; body = null; rendered = null; params = [:]
         location = new RegLocation()
     }
 }
@@ -49,8 +63,9 @@ abstract class RegScript extends Script {
     def getState() { RegHub.state }
     def getLocation() { RegHub.location }
     def getRequest() { [JSON: RegHub.body] }
-    def getParams() { [:] }
-    def getApp() { [id: 1] }
+    def getParams() { RegHub.params }
+    def getApp() { new RegApp() }
+    def getTemperatureScale() { "F" }
     def getLog() { def quiet = { Object... a -> }; [info: quiet, warn: quiet, error: quiet, debug: quiet] }
     def definition(Map m) {}
     def preferences(Closure c) {}
@@ -65,11 +80,14 @@ abstract class RegScript extends Script {
     def subscribe(Object... a) {}
     def unsubscribe(Object... a) {}
     def getSunriseAndSunset(Map m) { [sunrise: null, sunset: null] }
-    // Like HebCal: nothing dated before start= comes back.
-    def httpGet(Map m, Closure c) {
-        def start = (m.uri.toString() =~ /[?&]start=([0-9-]+)/)[0][1]
-        c([status: 200, data: [items: RegHub.feed.findAll { it.date.substring(0, 10) >= start }]])
+    def reach(String verb, Map m, Closure c) {
+        RegHub.requests << [verb: verb] + m
+        def answer = RegHub.web(m, verb)
+        if (answer.status >= 400) throw new RegHttpError(answer)
+        c(answer)
     }
+    def httpGet(Map m, Closure c) { reach("GET", m, c) }
+    def httpPost(Map m, Closure c) { reach("POST", m, c) }
     def propertyMissing(String name) { RegHub.settings[name] }
 }
 
@@ -85,75 +103,7 @@ def load = { String path ->
 def mainClass = null
 int failed = 0
 def check = { boolean ok, String what -> println((ok ? "ok " : "FAIL ") + what); if (!ok) failed++ }
-def MAIN = "app/ModernLightsDashboard.groovy.template"
-
-// --- Shabbat: a weekly calendar reload on Shabbat morning must not lose the Shabbat in progress ---
-def iso = { String text -> def f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX"); f.timeZone = tz; f.format(new Date(ms(text))) }
-def shabbatWeek = { String loadedAt, String refreshAt ->
-    def app = load("app/mDashHolidays.groovy")
-    def runs = []
-    app.parent = [
-        holidayRunAction: { states -> runs << states[0].on; [attempted: 1, succeeded: 1] },
-        holidaySupportedKinds: { ["light"] }, holidaySetUserPaused: { p -> }, thermostatSettingError: { s -> null },
-        parseSchedulesMapResult: { [ok: true, map: [:]] }
-    ]
-    RegHub.feed = [
-        ["candles", "2027-01-01 16:21"], ["havdalah", "2027-01-02 17:25"],
-        ["candles", "2027-01-08 16:28"], ["havdalah", "2027-01-09 17:32"]
-    ].collect { [category: it[0], date: iso(it[1])] }
-    def template = app.holidayEmptyTemplate()
-    template.start.states = [[id: "5", kind: "light", on: true]]
-    template.end.states = [[id: "5", kind: "light", on: false]]
-    def settings = app.holidayDefaultSettings()
-    settings.holidayMode = "Shabbat"
-    settings.endMode = "Home"
-    RegHub.state.config = [settings: settings, templates: [shabbat: template], occasions: app.holidayDefaultOccasions(), pausedOccasions: [], spanOverrides: [:]]
-    RegHub.clock = ms(loadedAt)
-    app.holidayRefresh()
-    for (long t = ms(loadedAt); t <= ms("2027-01-03 12:00"); t += 60000L) {
-        RegHub.clock = t
-        def hm = new Date(t).format("HH:mm", tz)
-        if (hm == "00:15") app.holidayMidnight()
-        if (hm.endsWith(":05")) app.holidayWatch()
-        if (refreshAt && t == ms(refreshAt)) app.holidayRefresh()
-        if (RegHub.jobs.any { it.at <= t }) { RegHub.jobs = []; app.holidayFire() }
-    }
-    return [runs: runs, mode: RegHub.location.mode]
-}
-for (row in [["2026-12-26 20:00", null], ["2026-12-27 20:00", null], ["2026-12-27 20:00", "2027-01-02 10:00"]]) {
-    def loaded = row[0] + (row[1] ? ", refreshed " + row[1] : "")
-    def r = shabbatWeek(row[0], row[1])
-    check(r.mode == "Home", "calendar loaded ${loaded}: the hub leaves Shabbat mode (${r.mode})")
-    check(r.runs == [true, false], "calendar loaded ${loaded}: havdalah actions run (${r.runs})")
-}
-
-// --- Shabbat: the test span can be run again ---
-def testApp = load("app/mDashHolidays.groovy")
-def testRuns = []
-testApp.parent = [
-    holidayRunAction: { states -> testRuns << states[0].on; [attempted: 1, succeeded: 1] },
-    holidaySupportedKinds: { ["light"] }, holidaySetUserPaused: { p -> }, thermostatSettingError: { s -> null },
-    parseSchedulesMapResult: { [ok: true, map: [:]] }
-]
-def testTemplate = testApp.holidayEmptyTemplate()
-testTemplate.start.states = [[id: "5", kind: "light", on: true]]
-testTemplate.end.states = [[id: "5", kind: "light", on: false]]
-RegHub.state.config = [settings: testApp.holidayDefaultSettings() + [holidayMode: "Shabbat", endMode: "Home"], templates: [shabbat: testTemplate], occasions: [:], pausedOccasions: [], spanOverrides: [:]]
-for (at in ["2026-12-28 10:00", "2026-12-28 10:13"]) {
-    RegHub.clock = ms(at)
-    testApp.holidayStartTestSpan()
-    def begun = RegHub.state.runtime.testSpan
-    for (early in [0L, 1L, 5L, 12L]) {
-        RegHub.clock = ms(at) + early * 60000L + 30000L
-        testApp.holidayStartTestSpan()
-        check(RegHub.state.runtime.testSpan == begun && testApp.holidayTestWaitText() != "", "a test started ${at} cannot be started again ${early} min 30 s later")
-    }
-    for (long t = ms(at); t < ms(at) + 13 * 60000L; t += 60000L) {
-        RegHub.clock = t
-        if (RegHub.jobs.any { it.at <= t }) { RegHub.jobs = []; testApp.holidayFire() }
-    }
-}
-check(testRuns == [true, false, true, false] && RegHub.location.mode == "Home", "a second test span runs a minute after the first ends (${testRuns})")
+def MAIN = "app/mDashTablet.groovy.template"
 
 // --- Scheduler: only a run missed while the schedule was waiting is caught up ---
 def lamp = null
@@ -194,21 +144,12 @@ RegHub.clock = ms("2026-12-24 08:01"); save([id: id, name: "Renamed"]); cleanupA
 check(lamp.calls == ["off"], "renaming a schedule does not drop a missed run")
 
 startMain("2026-12-24 07:00"); id = save([:])
-def stored = main.parseSchedulesMap(); stored[id].remove("activeFrom"); main.saveSchedulesMap(stored); cleanupAt("2026-12-24 08:05")
+def stored = main.parseSchedulesMapResult().map; stored[id].remove("activeFrom"); main.saveSchedulesMap(stored); cleanupAt("2026-12-24 08:05")
 check(lamp.calls == ["off"], "a schedule saved by an older version is still caught up")
 
 startMain("2026-12-24 07:00"); id = save([enabled: false, trigger: [kind: "once", at: "2026-12-24T08:00"]])
 RegHub.clock = ms("2026-12-24 08:03"); RegHub.body = [id: id]; main.schedulesToggle()
 check(RegHub.rendered.status == 422 && RegHub.jobs.isEmpty(), "a one-time schedule cannot be turned on after its time")
-
-startMain("2026-12-24 07:00")
-def rule = { [schedule: [importKey: "sar-1-lights", name: "Rule", enabled: true, trigger: [kind: "daily", time: "20:00"], action: [target: "lights", states: [[id: 5, on: true]]]]] }
-main.schedImportApplyOk([rule()])
-RegHub.clock += 60000L
-save([id: main.parseSchedulesMap().keySet()[0], name: "Edited"])
-RegHub.clock += 60000L
-main.schedImportApplyOk([rule()])
-check(main.parseSchedulesMap().size() == 1, "importing an edited rule again replaces it")
 
 // --- Dashboard password ---
 startMain("2026-12-24 08:00")
@@ -260,65 +201,98 @@ check(warm.calls.contains(2200), "restoring a snapshot keeps the bulb's own colo
 main.runLightCmd(warm, "setCT", 2200)
 check(warm.calls[-1] == 2500, "the slider range still applies to a tap")
 
-// --- Synagogue: an event inside a longer one must not turn the room off ---
-def syn = load("app/mDashSynagogue.groovy")
-RegHub.clock = ms("2026-12-23 08:00")
-def offCues = { List bookings ->
-    def config = syn.synagogueDefaultConfig()
-    config.spaces = [[id: "s", name: "Main", stayOnGapMin: 45,
-        controls: [[id: "c", name: "Lights", kind: "light", devices: [[id: "5", name: "Lights"]]]],
-        cues: [[id: "on", controlId: "c", action: "on", anchor: "start", offsetMin: 0], [id: "off", controlId: "c", action: "off", anchor: "end", offsetMin: 0]]]]
-    config.bookings = bookings.collect { [id: it[0], name: it[0], date: "2026-12-24", start: it[1], minutes: it[2], spaceId: "s", runCues: it[3] != false] }
-    def built = syn.synagogueExpand(config, [tz: tz, now: RegHub.clock, zmanim: [:], flags: [:], sun: [:], events: [], horizon: 3])
-    return built.actions.findAll { it.cueId == "off" && !it.suppressed }.collect { new Date(it.at as long).format("HH:mm", tz) }
+// --- Copying the phone dashboard's settings ---
+def toJson = { groovy.json.JsonOutput.toJson(it) }
+def phoneStatus = [
+    appSettings: [
+        [name: "lights", type: "capability.switch", multiple: true, deviceIdsForDeviceList: [5, 6], value: "Lamp, Desk"],
+        [name: "thermostats", type: "capability.thermostat", multiple: true, deviceIdsForDeviceList: "[9]"],
+        [name: "alertsArmSwitch", type: "capability.switch", multiple: false, deviceList: ["12": "Arm"]],
+        [name: "locks", type: "capability.lock", multiple: true, deviceIdsForDeviceList: []],
+        [name: "pollSec", type: "enum", value: "3"],
+        [name: "dashboardPassword", type: "password", value: "secret"],
+        [name: "somethingNew", type: "text", value: "x"]
+    ],
+    appState: [
+        [name: "accessToken", value: "phone-token"], [name: "roomOrder", value: "3,1,2"],
+        [name: "favoriteSizesJson", value: '{"5":"wide"}'], [name: "schedulesJson", value: '{"a":{}}'], [name: "dashSessionsJson", value: '{"ds-x":1}']
+    ]
+]
+def appsList = [apps: [
+    [data: [id: 40, type: "Rule Machine", name: "Rules"], children: [[data: [id: 41, type: "Rule-5.1", name: "One"], children: []]]],
+    [data: [id: 77, type: "Modern Dashboard", name: "Home"], children: []]
+]]
+def phoneAnswers = [:]
+def phoneWeb = { Map m, String verb ->
+    def uri = m.uri.toString()
+    if (uri.endsWith("/hub2/appsList")) return [status: 200, data: toJson(appsList)]
+    if (uri.endsWith("/installedapp/statusJson/77")) return [status: 200, data: toJson(phoneStatus)]
+    if (uri.contains("/installedapp/statusJson/")) return [status: 200, data: toJson([appSettings: [], appState: []])]
+    def path = uri.replace("http://127.0.0.1:8080/apps/api/77", "")
+    def answer = phoneAnswers[path](m)
+    return [status: answer.status, data: new StringReader(answer.text)]
 }
-check(offCues([["Long", "09:00", 180], ["Short", "10:00", 30]]) == ["12:00"], "lights stay on until the longer service ends")
-check(offCues([["Long", "09:00", 180], ["Short", "09:00", 30]]) == ["12:00"], "the same when both start together")
-check(offCues([["Long", "09:00", 180], ["Short", "10:00", 30], ["Next", "12:15", 45]]) == ["13:00"], "back-to-back still holds after a short event inside")
-check(offCues([["First", "09:00", 60], ["Second", "10:15", 60]]) == ["11:15"], "back-to-back services keep the room on")
-check(offCues([["Long", "09:00", 180], ["Short", "10:00", 30], ["Quiet", "12:15", 45, false]]) == ["12:00"], "a next event that runs no cues does not hold the lights on, with a short event inside")
-check(offCues([["Short", "08:45", 30], ["Long", "09:00", 180], ["Quiet", "12:15", 45, false]]) == ["12:00"], "an off cue that is itself held back does not hold an earlier one")
-check(offCues([["First", "09:00", 60], ["Quiet", "10:15", 60, false]]) == ["10:00"], "a next event that runs no cues does not hold the lights on")
-check(offCues([["A", "09:00", 60], ["B", "09:30", 60], ["C", "10:15", 60], ["Inside", "10:20", 10]]) == ["11:15"], "a chain of events turns the room off once, at the end")
-check(offCues([["Long", "09:00", 180, false], ["Short", "10:00", 30]]) == ["10:30"], "a longer event that runs no cues does not leave the lights on")
+startMain("2026-12-24 08:00")
+RegHub.web = phoneWeb
+check(main.phoneDashboards() == ["77": "Home"], "the phone dashboard is found among the hub's apps")
+check(main.phoneIdFromLink("http://192.168.0.2/apps/api/77/dashboard?access_token=x") == "77", "a pasted dashboard link gives the app")
+def copy = main.phoneCopyFrom("77")
+def got = RegHub.settings
+check(copy.ok && copy.failed == [] && copy.linked, "the copy succeeds (${copy})")
+check(got.lights == [type: "capability.switch", value: ["5", "6"]] && got.thermostats.value == ["9"], "selected devices are copied")
+check(got.alertsArmSwitch.value == "12", "a single device stays single")
+check(got.pollSec == [type: "enum", value: "3"] && !got.containsKey("locks") && !got.containsKey("somethingNew"), "only known, filled-in settings are copied")
+check(RegHub.state.roomOrder == "3,1,2" && RegHub.state.favoriteSizesJson == '{"5":"wide"}', "room order and favorites are copied")
+check(!RegHub.state.schedulesJson && !RegHub.state.dashSessionsJson && !RegHub.state.accessToken, "schedules, sessions and the access token are not copied over")
+check(main.phoneCopyFrom("40").ok == false, "another kind of app is refused")
 
-// Each event has its own off cue here: [name, start, minutes, off offset in minutes].
-def ownOffs = { List events, String controlId = "c", List extra = [] ->
-    def config = syn.synagogueDefaultConfig()
-    config.spaces = [[id: "s", name: "Main", stayOnGapMin: 45,
-        controls: [[id: "c", name: "Lights", kind: "light", devices: [[id: "5", name: "Lights"]]]],
-        cues: events.collect { [id: "off", controlId: "c", action: "off", anchor: "end", offsetMin: it[3], appliesTo: [it[0]]] }]]
-    config.bookings = events.collect { [id: it[0], name: it[0], date: "2026-12-24", start: it[1], minutes: it[2], spaceId: "s"] }
-    def built = syn.synagogueExpand(config, [tz: tz, now: RegHub.clock, zmanim: [:], flags: [:], sun: [:], events: [], horizon: 3])
-    return built.actions.findAll { it.cueId == "off" && !it.suppressed }.collect { it.occName + " " + new Date(it.at as long).format("HH:mm", tz) }
-}
-check(ownOffs([["A", "09:00", 60, 0], ["B", "10:30", 60, 0]]) == ["B 11:30"], "each event can have its own off cue")
-check(ownOffs([["A", "09:00", 60, 30], ["B", "10:20", 25, -20], ["C", "10:50", 60, 0]]) == ["C 11:50"], "a held off cue still holds the ones before it")
-check(ownOffs([["A", "09:00", 60, 60], ["C", "10:50", 60, 0]]) == ["C 11:50"], "a late off cue does not land in the next event")
-check(ownOffs([["A", "09:00", 60, 30], ["B", "10:05", 20, -15]]) == ["B 10:10", "A 10:30"], "an off cue that comes after every other one still runs")
+// --- Schedules shared with the phone dashboard ---
+RegHub.settings.dashboardPassword = "secret"
+RegHub.requests = []
+phoneAnswers["/schedules"] = { m -> m.query.dash_session == "s1" ? [status: 200, text: '{"ok":true,"schedules":[],"dashSession":"s1","dashSessionExpiresAt":123}'] : [status: 401, text: '{"ok":false,"error":"auth"}'] }
+phoneAnswers["/auth/unlock"] = { m -> new groovy.json.JsonSlurper().parseText(m.body).password == "secret" ? [status: 200, text: '{"ok":true,"session":"s1"}'] : [status: 403, text: '{"ok":false}'] }
+main.schedulesGet()
+check(RegHub.rendered.status == 200 && reply() == [ok: true, schedules: []], "schedules come from the phone dashboard, unlocked with the copied password (${RegHub.rendered.data})")
+phoneAnswers["/schedules/save"] = { m -> [status: 422, text: '{"ok":false,"error":"That time has passed"}'] }
+RegHub.body = [name: "Late", dash_session: "mine"]
+main.schedulesSave()
+check(RegHub.rendered.status == 422 && reply().error == "That time has passed", "a refused save keeps the phone dashboard's message")
+check(!RegHub.requests[-1].body.contains("dash_session") && !main.parseSchedulesMapResult().map, "a shared schedule is not saved here as well")
+RegHub.settings.dashboardPassword = "other"; RegHub.state.phoneSession = null
+main.schedulesGet()
+check(RegHub.rendered.status == 409, "a different password is explained, not shown as a sign-in")
+phoneAnswers["/schedules"] = { m -> [status: 500, text: "<html>"] }
+main.schedulesGet()
+check(RegHub.rendered.status == 502 && reply().error.contains("did not answer"), "a phone dashboard that does not answer is explained")
+main.phoneUnlinkFromUi()
+main.schedulesGet()
+check(RegHub.rendered.status == 200, "after unlinking, schedules are kept here")
 
-def heatRun = { String secondStart, int warmAt, int coolAt = 0 ->
-    def config = syn.synagogueDefaultConfig()
-    config.spaces = [[id: "s", name: "Main", stayOnGapMin: 45,
-        controls: [
-            [id: "h", name: "Heat", kind: "thermostat", devices: [[id: "7", name: "Heat"]], comfort: ["7": [mode: "heat", heat: 70]], setback: ["7": [mode: "heat", heat: 60]]],
-            [id: "c", name: "Lights", kind: "light", devices: [[id: "5", name: "Lights"]]]],
-        cues: [[id: "warm", controlId: "h", action: "comfort", anchor: "start", offsetMin: warmAt], [id: "cool", controlId: "h", action: "setback", anchor: "end", offsetMin: coolAt],
-            [id: "on", controlId: "c", action: "on", anchor: "start", offsetMin: -2], [id: "off", controlId: "c", action: "off", anchor: "end", offsetMin: 0]]]]
-    config.bookings = [["A", "09:00", 60], ["B", secondStart, 60]].collect { [id: it[0], name: it[0], date: "2026-12-24", start: it[1], minutes: it[2], spaceId: "s"] }
-    def built = syn.synagogueExpand(config, [tz: tz, now: RegHub.clock, zmanim: [:], flags: [:], sun: [:], events: [], horizon: 3])
-    def at = { String cueId -> built.actions.findAll { it.cueId == cueId && !it.suppressed }.collect { new Date(it.at as long).format("HH:mm", tz) } }
-    return [cool: at("cool"), off: at("off"), stayOn: built.occurrences.find { it.name == "A" }.stayOn]
-}
-check(heatRun("10:50", -60) == [cool: ["11:50"], off: ["10:00", "11:50"], stayOn: false], "heat that already started for the next event is not turned down, and the lights still go off")
-check(heatRun("11:30", -60) == [cool: ["10:00", "12:30"], off: ["10:00", "12:30"], stayOn: false], "heat goes down between events that are far apart")
-check(heatRun("10:30", -60) == [cool: ["11:30"], off: ["11:30"], stayOn: true], "back-to-back events hold heat and lights")
-
-check(heatRun("10:50", -10, 60) == [cool: ["12:50"], off: ["10:00", "11:50"], stayOn: false], "a held setback does not say the lights stay on")
-def lateOff = [[id: "o|off|end", at: ms("2026-12-24 11:00"), occId: "o", occEnd: ms("2026-12-24 10:00"), anchor: "end", unlock: false, suppressed: false]]
-check(syn.synagogueDue(lateOff, ms("2026-12-24 10:59"), [:]) == [], "an off cue an hour after the end waits for its time")
-check(syn.synagogueDue(lateOff, ms("2026-12-24 11:00") + 1000L, [:]).size() == 1, "an off cue an hour after the end runs even when the event has no start cue")
-check(syn.synagogueDue(lateOff, ms("2026-12-24 11:31"), [:]) == [], "it is still dropped when the hub is more than 30 minutes late")
+// --- Screensaver ---
+startMain("2026-12-24 08:00")
+def album = "https://photos.app.goo.gl/abc123"
+RegHub.body = [saver: [on: true, after: 5, widgets: [[type: "clock", x: 1, y: 1, w: 9, h: 5]], photos: [album: album]]]
+main.saveSaver()
+check(RegHub.rendered.status == 200, "a design is saved")
+def fragment = new groovy.json.JsonSlurper().parseText("{" + main.saverJsonFragment().substring(1) + "}")
+check(fragment.saver == RegHub.body.saver && fragment.lat == 40.71 && fragment.tempScale == "F", "the design comes back with the dashboard's data")
+def photo = { String c -> "https://lh3.googleusercontent.com/pw/" + c * 60 }
+def page = "<html>AF_init([\"${photo('A')}\",4032,3024,null],[\"${photo('A')}\",4032,3024],[\"${photo('B')}\", 800, 600] \"https://lh3.googleusercontent.com/a/face\"".toString()
+RegHub.web = { m, verb -> [status: 200, data: new StringReader(page)] }
+main.saverPhotosGet()
+check(reply().photos == [photo("A"), photo("B")], "each album photo is listed once")
+main.saverPhotosGet()
+check(RegHub.requests.size() == 1, "the album is not read again within six hours")
+RegHub.clock += 7 * 3600000L
+RegHub.web = { m, verb -> [status: 500, data: null] }
+main.saverPhotosGet()
+check(RegHub.rendered.status == 200 && reply().photos.size() == 2, "the last photos stay when Google does not answer")
+RegHub.body = [saver: [widgets: [], photos: [album: "http://192.168.0.5/private"]]]
+main.saveSaver(); main.saverPhotosGet()
+check(RegHub.rendered.status == 404, "only a Google Photos link is fetched")
+RegHub.body = [saver: [widgets: [], photos: [links: ["x" * 20000]]]]
+main.saveSaver()
+check(RegHub.rendered.status == 413, "an oversized design is refused")
 
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"

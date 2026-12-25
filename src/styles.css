@@ -113,7 +113,7 @@ body {
   -webkit-backdrop-filter: saturate(140%) blur(14px);
   border-bottom: 1px solid var(--stroke);
 }
-.topbar-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+
 .brand-stack {
   display: flex; flex-direction: column; gap: 1px;
   line-height: 1.05; min-width: 0;
@@ -553,16 +553,11 @@ body {
 .fav-drag-placeholder-full { grid-column: 1 / -1; width: 100%; }
 .fav-drag-placeholder-cell { justify-self: stretch; }
 
-.reorder-mode.favorites-reorder-mode .quick-nav { display: none !important; }
 .reorder-mode.favorites-reorder-mode .room-drag-handle,
 .reorder-mode.favorites-reorder-mode .room-move-btns,
 .reorder-mode.favorites-reorder-mode .nav-drag-handle { display: none !important; }
 
-.quick-panel .quick-fav-grid,
-.quick-panel .sensor-grid {
-  max-height: none;
-  overflow: visible;
-}
+
 
 .search-hidden { display: none !important; }
 
@@ -629,8 +624,6 @@ body {
 }
 .nav-drag-handle svg { width: 12px; height: 12px; fill: currentColor; opacity: 0.85; }
 .reorder-mode .search-wrap { display: none !important; }
-.reorder-mode.cameras-reorder-mode .quick-nav { display: none !important; }
-.reorder-mode.reorder-mode-thermostats .quick-nav { display: none !important; }
 .reorder-mode.reorder-mode-thermostats #tstat-central-btn { display: none !important; }
 .reorder-mode .quick-nav {
   justify-content: flex-start; gap: 8px; margin-top: 10px; padding-bottom: 2px;
@@ -747,18 +740,9 @@ body.reorder-dragging {
   width: 18px; height: 18px; margin: 0; flex-shrink: 0;
   accent-color: var(--accent); cursor: pointer;
 }
-.topbar-overflow-check-stack {
-  flex-direction: column; align-items: stretch; gap: 2px;
-  min-height: 0; padding: 8px 14px;
-}
-.topbar-overflow-check-row {
-  display: flex; align-items: center; gap: 10px;
-}
-.topbar-overflow-hint {
-  display: block; padding-left: 28px;
-  font-size: 11px; font-weight: 500; line-height: 1.3;
-  color: var(--text-faint);
-}
+
+
+
 .topbar-overflow-segment {
   display: flex; gap: 0; margin: 2px 8px 6px;
   padding: 3px; border-radius: 10px;
@@ -1369,44 +1353,19 @@ body.reorder-dragging {
 .notification-ack:disabled,
 .notification-close:disabled { opacity: 0.55; cursor: default; }
 
-.quick-popup {
-  position: fixed; inset: 0; z-index: 60; pointer-events: none;
-  background: transparent;
-}
-.quick-popup.open {
-  pointer-events: auto;
-  background: rgba(0,0,0,0.32);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-.quick-panel {
-  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: min(360px, calc(100svw - 32px)); max-width: calc(100svw - 32px);
-  max-height: calc(100dvh - 32px); overflow: auto;
-  min-width: 0;
-  padding: 20px;
-  background: var(--panel-solid); border: 1px solid var(--stroke-2);
-  border-radius: 20px; box-shadow: var(--shadow);
-  display: flex; flex-direction: column; gap: 14px;
-  pointer-events: auto;
-}
-.quick-popup-wide .quick-panel { width: min(480px, calc(100svw - 32px)); max-width: calc(100svw - 32px); }
-.quick-popup-hub-mode .quick-panel { width: min(520px, calc(100svw - 32px)); max-width: calc(100svw - 32px); padding: 22px; }
+
+
+
+
+
 .quick-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .quick-title {
   margin: 0; font-size: 17px; font-weight: 700; color: var(--text);
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.quick-close {
-  width: 32px; height: 32px; flex-shrink: 0;
-  border: 1px solid var(--stroke); border-radius: 8px;
-  background: var(--panel-2); color: var(--text-dim);
-  font-size: 20px; line-height: 1; cursor: pointer;
-  display: grid; place-items: center; padding: 0;
-  touch-action: manipulation; -webkit-touch-callout: none;
-}
-.quick-close:hover { color: var(--text); border-color: var(--stroke-2); }
-.quick-close:active { transform: scale(.94); }
+
+
+
 .quick-body {
   font-size: 14px; font-weight: 500; color: var(--text-dim);
   line-height: 1.5; text-align: center; padding: 8px 0 4px;
@@ -4604,7 +4563,7 @@ body.reorder-dragging .favorites-reorder-mode .quick-body-favorites .quick-fav-g
   .topbar { padding: var(--space-sm) 10px 6px; }
   .brand-current { font-size: 18px; }
   .ghost-btn { font-size: 12px; padding: 6px 10px; min-height: 40px; }
-  .topbar-row { flex-wrap: wrap; gap: var(--space-xs); }
+
   .topbar-actions { width: 100%; justify-content: flex-end; gap: 6px; }
   .topbar-on-btn, .topbar-off-btn { padding: 6px 10px; font-size: 12px; min-height: 40px; }
   .topbar-actions .ghost-btn.icon-btn { width: 40px; min-width: 40px; }

@@ -38,7 +38,7 @@ body { min-height: 0; overflow: hidden; overscroll-behavior: none; }
 .nav-reorder-mode .rail .quick-nav { gap: 6px; }
 .nav-reorder-mode .rail .nav-drag-handle { display: flex; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0 0 0 4px; align-items: center; justify-content: flex-start; }
 .nav-reorder-mode .rail .nav-reorder-item { border-radius: var(--radius); outline: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: -1px; }
-.reorder-mode:not(.nav-reorder-mode) .nav-drag-handle { display: none; }
+.reorder-mode:not(.nav-reorder-mode) .nav-drag-handle { display: none !important; }
 .reorder-mode:not(.nav-reorder-mode) .rail { opacity: .45; pointer-events: none; }
 .nav-dragging { background: var(--panel-solid); }
 
