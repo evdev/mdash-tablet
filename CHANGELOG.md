@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- **Order:** Lights and other devices with a number in their name are listed by that number: Track 1, Track 2, Track 10. This includes choosing devices for a schedule. A room you arranged yourself keeps its order.
+
 ## 0.3.1
 
 - **Screensaver:** Leaving out every screen on a tablet turns the screensaver off there. It showed anyway.

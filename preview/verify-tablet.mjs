@@ -147,6 +147,10 @@ async function tabs() {
   const first = page.locator(".light-room").first();
   const names = await first.evaluate((e) => [e.dataset.roomName, ...[...e.querySelectorAll(".tile-name")].map((n) => n.textContent.toLowerCase())]);
   check(names.slice(1).every((n) => !n.startsWith(names[0])), "names leave out the room above them: " + names.slice(0, 3));
+  const numbers = (sel) => page.locator(sel).allInnerTexts().then((t) => t.map((n) => Number(/^Track (\d+)$/.exec(n)?.[1])).filter(Boolean));
+  const inOrder = (n) => n.length > 9 && n.every((x, i) => !i || x > n[i - 1]);
+  const tracks = await numbers(".light-room:has(.room-name:text-is('Backyard')) .tile-name");
+  check(inOrder(tracks), "Track 10 comes after Track 9: " + tracks);
   const on = () => first.locator(".tile.on").count();
   await first.locator(".btn-on").click();
   await page.waitForTimeout(500);
@@ -351,6 +355,7 @@ async function sharedSchedules() {
     await p.route((u) => u.pathname === "/data", async (r) => {
       const d = await (await r.fetch()).json();
       d.schedules = null;
+      d.devices.reverse();
       d.outlets = [];
       await r.fulfill({ json: d });
     });
@@ -377,6 +382,12 @@ async function sharedSchedules() {
   const saved = page.waitForRequest((r) => r.url().includes("schedules/save"));
   await page.locator(".sched-nav button", { hasText: "Save" }).click();
   check((await saved).postDataJSON().action.states.length === 2, "saving keeps them");
+  answer.json.schedules[0] = { ...answer.json.schedules[0], name: "Tracks", action: { target: "lights", states: [] } };
+  await page.reload();
+  await page.locator(".sched-row", { hasText: "Tracks" }).locator("button", { hasText: "Edit" }).click();
+  for (let i = 0; i < 2; i++) await page.locator(".sched-nav button", { hasText: "Next" }).click();
+  const picker = (await page.locator(".sched-light-picker .sched-light-name").allInnerTexts()).map((n) => Number(/^Backyard Track (\d+)$/.exec(n)?.[1])).filter(Boolean);
+  check(picker.length > 9 && picker.every((n, i) => !i || n > picker[i - 1]), "a schedule lists lights in number order: " + picker);
   answer = { status: 409, json: { ok: false, error: "The phone dashboard has a different password." } };
   await page.reload();
   await page.locator(".sched-empty", { hasText: "different password" }).waitFor({ timeout: 12000 });
