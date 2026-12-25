@@ -145,6 +145,8 @@ async function tabs() {
   });
   check(seen.ids === seen.all && seen.only, "Lights shows every light and nothing else: " + JSON.stringify(seen));
   const first = page.locator(".light-room").first();
+  const names = await first.evaluate((e) => [e.dataset.roomName, ...[...e.querySelectorAll(".tile-name")].map((n) => n.textContent.toLowerCase())]);
+  check(names.slice(1).every((n) => !n.startsWith(names[0])), "names leave out the room above them: " + names.slice(0, 3));
   const on = () => first.locator(".tile.on").count();
   await first.locator(".btn-on").click();
   await page.waitForTimeout(500);

@@ -7958,7 +7958,7 @@
 
   function tileDisplayName(dev, el) {
     const full = dev?.n || ("Device " + (dev?.i ?? ""));
-    if (!el?.closest?.(".room-view")) return full;
+    if (!el?.closest?.(".room-view, .light-room")) return full;
     const rid = normalizeRoomId(dev?.r);
     return (dev?.n && rid !== -1 ? stripRoomPrefix(dev.n, roomMap.get(rid)) : null) || full;
   }
