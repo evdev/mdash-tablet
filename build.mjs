@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Build outputs:
-//   dist/ModernLightsDashboard.groovy     — paste into Apps Code (manual / HPM)
-//   dist/upload/mld-*                     — upload to File Manager (manual / HPM)
-//   dist/ModernLightsDashboard.bundle.zip — Hubitat Bundles → Import ZIP
+//   dist/mDashTablet.groovy      — paste into Apps Code (manual / HPM)
+//   dist/upload/mdt-*            — upload to File Manager (manual / HPM)
+//   dist/mDashTablet.bundle.zip  — Hubitat Bundles → Import ZIP
 //   hubitat/packageManifest.json          — HPM manifest (apps + files)
 
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -27,57 +27,43 @@ const MLD_SPLIT3 = "// __MLD_SPLIT3__";
 // truncated in practice. Keep a 120 KB safety cap so local blobs actually load.
 const HUB_MAX_BLOB = 120 * 1024;
 // Hubitat Cloud MQTT drops OAuth responses near ~122 KB in practice (see 0.3.20 /
-// post2 split). Keep cloud-critical chunks (boot mld-app.js, post2/init, deferred
+// post2 split). Keep cloud-critical chunks (boot mdt-app.js, post2/init, deferred
 // post3) under 118 KB so the cloud URL loads.
 const CLOUD_SAFE_JS_BLOB = 118 * 1024;
-const CLOUD_CRITICAL_JS = new Set(["mld-app.js", "mld-app-post2.js", "mld-app-post3.js"]);
+const CLOUD_CRITICAL_JS = new Set(["mdt-app.js", "mdt-app-post2.js", "mdt-app-post3.js", "mdt-tablet.js"]);
 
 // Must match definition(namespace:, name:) in the Groovy template
 const NS = "mDash";
-const LEGACY_NS = "modernlights";
-const APP_FILE = `${NS}.ModernLightsDashboard.groovy`;
-const BUNDLE_NAME = "ModernLightsDashboard";
-const APP_DISPLAY_NAME = "Modern Dashboard";
+const APP_FILE = `${NS}.mDashTablet.groovy`;
+const BUNDLE_NAME = "mDashTablet";
+const APP_DISPLAY_NAME = "mDash Tablet";
 
 const HPM_BASE_URL =
   process.env.HPM_BASE_URL ??
-  "https://raw.githubusercontent.com/evdev/hubitat-modern-dashboard/beta/dist";
-// Package title in HPM. Match Up uses the app name and namespace, which stay
-// "Modern Dashboard" / mDash. A master build keeps the release title.
-const HPM_IS_BETA = /\/beta(\/|$)/.test(HPM_BASE_URL);
-const HPM_PACKAGE_NAME = HPM_IS_BETA ? "mDash beta" : APP_DISPLAY_NAME;
-
+  "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist";
 const APP_AUTHOR = "Ephrayim (evdev)";
-const GITHUB_URL = "https://github.com/evdev/hubitat-modern-dashboard";
+const GITHUB_URL = "https://github.com/evdev/mdash-tablet";
 const LICENSE_NAME = "Apache License 2.0";
 const LICENSE_URL =
-  "https://raw.githubusercontent.com/evdev/hubitat-modern-dashboard/master/LICENSE";
+  "https://raw.githubusercontent.com/evdev/mdash-tablet/main/LICENSE";
 const PACKAGE_DESCRIPTION =
-  "Control-first Hubitat dashboard: select your devices and you're done. Optimized for acting on devices — bulk room/house lights, multi-thermostat control. Installable PWA, built-in remote scheduler (no Hubitat login), runs entirely on your hub.";
+  "Hubitat dashboard made for wall and table tablets: two views side by side, a side menu, a whole-house drawer and a screensaver you design. Copies its device choices and settings from the mDash phone dashboard on the same hub.";
 const FEATURE_SUMMARY =
-  "Control-first, minimal-effort Hubitat dashboard (mDash): pick devices and go — rooms and layout are automatic. Optimized for control (not just status): bulk room/house on/off, multi-thermostat control, drag-to-dim. Installable PWA from the cloud URL. Built-in scheduler (daily/weekly/once/sunrise/sunset/mode) managed from the dashboard without Hubitat admin login. Lights, shades, ceiling fans, thermostats, locks, HSM, scenes, hub mode, music/media, and sensors. Snapshots, favorites, and reorderable rooms/nav. Fully hosted on your hub — no Maker API or third-party cloud.";
+  "mDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.";
 // Set to your Hubitat Community thread URL after posting docs/hubitat-community-post.md
 const COMMUNITY_LINK =
   process.env.COMMUNITY_LINK ??
   "https://community.hubitat.com/t/release-modern-dashboard-mdash-minimal-setup-pwa-with-built-in-scheduler-runs-entirely-on-your-hub/165028";
-const HPM_REPO_PACKAGE_ID = "e8f4a1c2-3b5d-4e9f-a7c6-1d2e3f4a5b6c";
+const HPM_REPO_PACKAGE_ID = "5c1f0a5e-7d0b-4a53-9a41-6f1f4c0b8e21";
 const REPOSITORY_JSON_URL =
-  "https://raw.githubusercontent.com/evdev/hubitat-modern-dashboard/beta/hubitat/repository.json";
+  "https://raw.githubusercontent.com/evdev/mdash-tablet/main/hubitat/repository.json";
 const PACKAGE_MANIFEST_URL =
   process.env.HPM_PACKAGE_MANIFEST_URL ??
-  "https://raw.githubusercontent.com/evdev/hubitat-modern-dashboard/beta/hubitat/packageManifest.json";
+  "https://raw.githubusercontent.com/evdev/mdash-tablet/main/hubitat/packageManifest.json";
 
 // Stable UUIDs for HPM update tracking (do not regenerate per build)
-const HPM_APP_ID = "a4f8c2e1-6b3d-4a9f-8e7c-1d2b3c4d5e6f";
-const HPM_HOLIDAY_APP_ID = "c1d2e3f4-a5b6-4789-8abc-def012345678";
-const HPM_HOLIDAY_PACKAGE_ID = "d4e5f6a7-b8c9-4012-9abc-def123456789";
-const HOLIDAY_PACKAGE_NAME = "mDash Shabbat and Holidays";
-const HPM_SYNAGOGUE_APP_ID = "b7e1c4a2-6d8f-4b31-9a70-2c5e8f1d4a63";
-const HPM_SYNAGOGUE_PACKAGE_ID = "c6d5e4f3-a2b1-4098-8c7d-6e5f4a3b2c1d";
-const HPM_SYNAGOGUE_FILE_ID = "e1f2a3b4-c5d6-4789-a012-3456789abcde";
-const SYNAGOGUE_PACKAGE_NAME = "mDash Synagogue";
-// New UUID (0.3.46): namespace/name change cannot be applied via HPM upgradeDriver on the
-// old heID — fresh installDriver is required. Keep stable from here for main channel.
+const HPM_APP_ID = "2b7b1c9e-4f0d-4c86-8f5a-90c3d7e1a4b6";
+// The same driver the phone package installs, so both dashboards can use one copy.
 const HPM_DRIVER_ID = "e2f3a4b5-c6d7-8901-ef23-456789012bcd";
 const DRIVER_FILE = "mDashNotifications.groovy";
 const DRIVER_DISPLAY_NAME = "mDash Notifications";
@@ -86,19 +72,20 @@ const HPM_REPO_RAW_URL =
   process.env.HPM_REPO_RAW_URL ?? HPM_BASE_URL.replace(/\/dist\/?$/, "");
 const HPM_DRIVER_LOCATION = `${HPM_REPO_RAW_URL}/drivers/${DRIVER_FILE}`;
 const FILE_MANAGER_ASSETS = [
-  { id: "b1a2c3d4-e5f6-7890-abcd-ef1234567890", name: "mld-index.html" },
-  { id: "c2b3d4e5-f6a7-8901-bcde-f12345678901", name: "mld-app.css" },
-  { id: "c3b4d5e6-f7a8-9012-bcde-f23456789012", name: "mld-app-post.css" },
-  { id: "e4d5f6a7-b8c9-0123-def0-234567890123", name: "mld-app.js" },
-  { id: "a1b2c3d4-e5f6-7890-abcd-ef1234567891", name: "mld-app-core.js" },
-  { id: "f5e6a7b8-c9d0-1234-ef01-345678901234", name: "mld-app-post.js" },
-  { id: "e7f8a9b0-c1d2-3456-7890-abcdef123456", name: "mld-app-post2.js" },
-  { id: "f8a9b0c1-d2e3-4567-8901-bcdef1234567", name: "mld-app-post3.js" },
-  { id: "a9b8c7d6-e5f4-4321-abcd-ef0987654321", name: "mld-holiday.js" },
-  { id: "a6f7b8c9-d0e1-2345-f012-456789012345", name: "mld-manifest.webmanifest" },
-  { id: "b7a8c9d0-e1f2-3456-0123-567890123456", name: "mld-sw.js" },
-  { id: "c8b9d0e1-f2a3-4567-1234-678901234567", name: "mld-icon-192.b64" },
-  { id: "d9c0e1f2-a3b4-5678-2345-789012345678", name: "mld-icon-512.b64" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d01", name: "mdt-index.html" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d02", name: "mdt-app.css" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d03", name: "mdt-app-post.css" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d04", name: "mdt-tablet.css" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d05", name: "mdt-app.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d06", name: "mdt-app-core.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d07", name: "mdt-app-post.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d08", name: "mdt-tablet.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d09", name: "mdt-app-post2.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0a", name: "mdt-app-post3.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0b", name: "mdt-manifest.webmanifest" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0c", name: "mdt-sw.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0d", name: "mdt-icon-192.b64" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0e", name: "mdt-icon-512.b64" },
 ];
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -366,7 +353,7 @@ function wrapPostChunk(body, exportIds, priorMissingMsg) {
   // updateQuickNavVisibility before Object.assign ran, aborting exports).
   const chunkIds = parseTopLevelFunctions(body.split("\n")).filter((id) => !exportIds.includes(id));
   const assign = chunkIds.length ? `  Object.assign(M, { ${chunkIds.join(", ")} });\n` : "";
-  return `(() => {\n  "use strict";\n  const M = globalThis.__MLD;\n  if (!M) {\n    console.error("Modern Dashboard: ${priorMissingMsg}");\n    return;\n  }\n${assign}${rewritten}})();\n`;
+  return `(() => {\n  "use strict";\n  const M = globalThis.__MLD;\n  if (!M) {\n    console.error("mDash Tablet: ${priorMissingMsg}");\n    return;\n  }\n${assign}${rewritten}})();\n`;
 }
 
 function splitAppJs(srcPath) {
@@ -446,26 +433,26 @@ function splitAppJs(srcPath) {
   const partCoreOut = wrapPostChunk(
     partCoreLines.join("\n"),
     exportIdsForCore,
-    "upload mld-app.js before mld-app-core.js"
+    "upload mdt-app.js before mdt-app-core.js"
   );
   const part2Out = wrapPostChunk(
     part2Lines.join("\n"),
     exportIdsForPart2,
-    "upload mld-app-core.js before mld-app-post.js"
+    "upload mdt-app-core.js before mdt-app-post.js"
   );
   const part3Out = wrapPostChunk(
     part3Lines.join("\n"),
     exportIdsForPart3,
-    "upload mld-app-post.js before mld-app-post2.js"
+    "upload mdt-app-post.js before mdt-app-post2.js"
   );
   const part4Out = wrapPostChunk(
     part4Lines.join("\n"),
     exportIdsForPart4,
-    "upload mld-app-post2.js before mld-app-post3.js"
+    "upload mdt-app-post2.js before mdt-app-post3.js"
   );
 
-  assertNoBareExportRefs("mld-app-post.js", part2Out, ["activeTab", "tabMode", "tabViewEl", "quickPopupOpenType"]);
-  assertNoBareExportRefs("mld-app-post2.js", part3Out, ["activeTab", "tabMode", "tabViewEl", "quickPopupOpenType"]);
+  assertNoBareExportRefs("mdt-app-post.js", part2Out, ["stageLayout", "viewOn", "tileIndex", "tilesOf"]);
+  assertNoBareExportRefs("mdt-app-post2.js", part3Out, ["stageLayout", "viewOn", "tileIndex", "tilesOf"]);
 
   return { part1Out, partCoreOut, part2Out, part3Out, part4Out };
 }
@@ -502,78 +489,20 @@ function assertUploadBlobLimits() {
   }
 }
 
-/** Self-contained IIFE. Local names can be shortened; globalThis property names stay. */
-function bundleHolidayJs() {
-  const css = esbuild.transformSync(readFileSync(join(root, "src", "holiday.css"), "utf8"), {
-    loader: "css",
-    minify: true,
-  }).code;
-  const source = readFileSync(join(root, "src", "holiday.js"), "utf8")
-    .replace("__HOLIDAY_CSS__", JSON.stringify(css));
-  for (const name of ["flash", "holidayBridge", "getJson", "postJson"]) {
-    if (!source.includes(`.${name}`)) {
-      throw new Error(`holiday.js must call the dashboard helper ${name}`);
-    }
+// The later chunks call tablet functions by name only, so a missing one would show up
+// first on the hub. Check here that every postCall target exists somewhere.
+function assertPostCallTargets(chunks) {
+  const all = chunks.join("\n");
+  const missing = new Set();
+  for (const m of all.matchAll(/postCall\("([\w$]+)"/g)) {
+    const name = m[1];
+    if (!new RegExp(`function ${name.replace(/\$/g, "\\$")}\\(`).test(all)) missing.add(name);
   }
-  const result = esbuild.buildSync({
-    stdin: {
-      contents: source,
-      resolveDir: join(root, "src"),
-      sourcefile: "holiday.js",
-      loader: "js",
-    },
-    bundle: true,
-    format: "iife",
-    write: false,
-    minifyWhitespace: true,
-    minifySyntax: true,
-    minifyIdentifiers: true,
-    legalComments: "none",
-    target: ["es2018"],
-  });
-  const text = result.outputFiles[0].text;
-  if (!text.includes("globalThis.mldHoliday={mount:")) {
-    throw new Error("mld-holiday.js lost its mount export");
+  // The tablet scripts reach the dashboard through M.
+  for (const m of tabletSrc.matchAll(/\bM\??\.([\w$]+)/g)) {
+    if (!new RegExp(`(?:function|let|const) ${m[1].replace(/\$/g, "\\$")}\\b`).test(chunks.join("\n"))) missing.add(m[1]);
   }
-  return text;
-}
-
-function bundleSynagogueJs() {
-  const css = esbuild.transformSync(readFileSync(join(root, "src", "synagogue.css"), "utf8"), {
-    loader: "css",
-    minify: true,
-  }).code;
-  const dir = join(root, "src", "synagogue");
-  const parts = readdirSync(dir).filter((name) => name.endsWith(".js")).sort();
-  if (!parts.length) throw new Error("src/synagogue has no scripts");
-  const source = parts.map((name) => readFileSync(join(dir, name), "utf8")).join("\n")
-    .replace("__SYNAGOGUE_CSS__", JSON.stringify(css));
-  for (const name of ["flash", "getJson", "postJsonSilent"]) {
-    if (!source.includes(`.${name}`)) {
-      throw new Error(`synagogue.js must call the dashboard helper ${name}`);
-    }
-  }
-  const result = esbuild.buildSync({
-    stdin: {
-      contents: source,
-      resolveDir: join(root, "src"),
-      sourcefile: "synagogue.js",
-      loader: "js",
-    },
-    bundle: true,
-    format: "iife",
-    write: false,
-    minifyWhitespace: true,
-    minifySyntax: true,
-    minifyIdentifiers: true,
-    legalComments: "none",
-    target: ["es2018"],
-  });
-  const text = result.outputFiles[0].text;
-  if (!text.includes("globalThis.mldSynagogue={mount:")) {
-    throw new Error("mld-synagogue.js lost its mount export");
-  }
-  return text;
+  if (missing.size) throw new Error(`Names that no script defines: ${[...missing].sort().join(", ")}`);
 }
 
 function minifyJs(label, source) {
@@ -664,50 +593,51 @@ function hpmReleaseNotes() {
 }
 
 mkdirSync(upload, { recursive: true });
-rmSync(join(upload, "mld-app-pre.js"), { force: true });
 
 const indexHtml = readFileSync(join(root, "src", "index.html"), "utf8")
   .replaceAll("__APP_VERSION__", pkg.version);
-writeFileSync(join(upload, "mld-index.html"), indexHtml);
+writeFileSync(join(upload, "mdt-index.html"), indexHtml);
 
 const cssSource = readFileSync(join(root, "src", "styles.css"), "utf8");
 const CSS_SPLIT = "/* __MLD_CSS_SPLIT__ */";
 const cssSplitIdx = cssSource.indexOf(CSS_SPLIT);
 if (cssSplitIdx < 0) throw new Error(`Missing ${CSS_SPLIT} in src/styles.css`);
-const cssPart1 = minifyCss("mld-app.css", cssSource.slice(0, cssSplitIdx));
-const cssPart2 = minifyCss("mld-app-post.css", cssSource.slice(cssSplitIdx + CSS_SPLIT.length));
-assertUnderHubLimit("mld-app.css", cssPart1);
-assertUnderHubLimit("mld-app-post.css", cssPart2);
-writeFileSync(join(upload, "mld-app.css"), cssPart1);
-writeFileSync(join(upload, "mld-app-post.css"), cssPart2);
+const cssPart1 = minifyCss("mdt-app.css", cssSource.slice(0, cssSplitIdx));
+const cssPart2 = minifyCss("mdt-app-post.css", cssSource.slice(cssSplitIdx + CSS_SPLIT.length));
+assertUnderHubLimit("mdt-app.css", cssPart1);
+assertUnderHubLimit("mdt-app-post.css", cssPart2);
+writeFileSync(join(upload, "mdt-app.css"), cssPart1);
+writeFileSync(join(upload, "mdt-app-post.css"), cssPart2);
+writeFileSync(join(upload, "mdt-tablet.css"), minifyCss("mdt-tablet.css", readFileSync(join(root, "src", "tablet.css"), "utf8")));
 
-copyFileSync(join(root, "src", "manifest.webmanifest"), join(upload, "mld-manifest.webmanifest"));
-copyFileSync(join(root, "src", "sw.js"), join(upload, "mld-sw.js"));
-writeFileSync(join(upload, "mld-icon-192.b64"), iconBase64(192) + "\n");
-writeFileSync(join(upload, "mld-icon-512.b64"), iconBase64(512) + "\n");
-writeFileSync(join(upload, "mld-icon-192.png"), createIconPng(192));
-writeFileSync(join(upload, "mld-icon-512.png"), createIconPng(512));
+copyFileSync(join(root, "src", "manifest.webmanifest"), join(upload, "mdt-manifest.webmanifest"));
+copyFileSync(join(root, "src", "sw.js"), join(upload, "mdt-sw.js"));
+writeFileSync(join(upload, "mdt-icon-192.b64"), iconBase64(192) + "\n");
+writeFileSync(join(upload, "mdt-icon-512.b64"), iconBase64(512) + "\n");
+writeFileSync(join(upload, "mdt-icon-192.png"), createIconPng(192));
+writeFileSync(join(upload, "mdt-icon-512.png"), createIconPng(512));
 // Public release asset for hi-DPI Android splash (not a hub File Manager upload).
-writeFileSync(join(upload, "mld-icon-1024.png"), createIconPng(1024));
+writeFileSync(join(upload, "mdt-icon-1024.png"), createIconPng(1024));
 // Version-in-FILENAME copies for the public manifest/index URLs (raw.githubusercontent.com
 // caches by path only and ignores query strings, so a bare "?v=" never busts its edge
 // cache — a distinct path per release is the only reliable way to guarantee fresh bytes).
 for (const size of [192, 512, 1024]) {
-  writeFileSync(join(upload, `mld-icon-${size}-${pkg.version}.png`), createIconPng(size));
+  writeFileSync(join(upload, `mdt-icon-${size}-${pkg.version}.png`), createIconPng(size));
 }
 
 const { part1Out, partCoreOut, part2Out, part3Out, part4Out } = splitAppJs(join(root, "src", "app.js"));
 const appPre = readFileSync(join(root, "src", "app-pre.js"), "utf8").trimEnd();
 const part1Merged = `${appPre}\n${part1Out}`;
+const tabletSrc = ["tablet.js", "saver.js"].map((name) => readFileSync(join(root, "src", name), "utf8")).join("\n");
+assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out]);
 
 const jsOutputs = [
-  ["mld-app.js", minifyJs("mld-app.js", part1Merged)],
-  ["mld-app-core.js", minifyJs("mld-app-core.js", partCoreOut)],
-  ["mld-app-post.js", minifyJs("mld-app-post.js", part2Out)],
-  ["mld-app-post2.js", minifyJs("mld-app-post2.js", part3Out)],
-  ["mld-app-post3.js", minifyJs("mld-app-post3.js", part4Out)],
-  ["mld-holiday.js", bundleHolidayJs()],
-  ["mld-synagogue.js", bundleSynagogueJs()],
+  ["mdt-app.js", minifyJs("mdt-app.js", part1Merged)],
+  ["mdt-app-core.js", minifyJs("mdt-app-core.js", partCoreOut)],
+  ["mdt-app-post.js", minifyJs("mdt-app-post.js", part2Out)],
+  ["mdt-app-post2.js", minifyJs("mdt-app-post2.js", part3Out)],
+  ["mdt-app-post3.js", minifyJs("mdt-app-post3.js", part4Out)],
+  ["mdt-tablet.js", minifyJs("mdt-tablet.js", tabletSrc)],
 ];
 
 for (const [name, content] of jsOutputs) {
@@ -720,10 +650,10 @@ for (const [name, content] of jsOutputs) {
 for (const [name] of jsOutputs) {
   assertJsSyntax(name, join(upload, name));
 }
-assertUnderHubLimit("mld-sw.js", readFileSync(join(upload, "mld-sw.js"), "utf8"));
+assertUnderHubLimit("mdt-sw.js", readFileSync(join(upload, "mdt-sw.js"), "utf8"));
 assertUploadBlobLimits();
 
-const groovyRaw = readFileSync(join(root, "app", "ModernLightsDashboard.groovy.template"), "utf8");
+const groovyRaw = readFileSync(join(root, "app", "mDashTablet.groovy.template"), "utf8");
 const groovy = substituteGroovyTemplate(groovyRaw);
 if (groovy.includes("__PWA_ICON_BASE_URL__")) {
   throw new Error("PWA icon base URL placeholder was not replaced");
@@ -731,7 +661,7 @@ if (groovy.includes("__PWA_ICON_BASE_URL__")) {
 // Version-in-filename (not query string): raw.githubusercontent.com ignores query
 // strings for cache-key purposes, so "?v=" alone never busts its edge cache.
 const expectedIconUrlTemplate =
-  `${HPM_BASE_URL}/upload/mld-icon-\${size}-${pkg.version}.png`;
+  `${HPM_BASE_URL}/upload/mdt-icon-\${size}-${pkg.version}.png`;
 if (
   !groovy.includes(expectedIconUrlTemplate) ||
   !groovy.includes('for (def size : ["192", "512", "1024"])')
@@ -749,19 +679,17 @@ if (manifestBody.includes("data:image")) {
 if (/icons\/icon-\$\{size\}\.png|icons\/icon-192\.png|icons\/icon-512\.png/.test(manifestBody)) {
   throw new Error("renderManifest must not use hub-proxied icons/icon-*.png URLs (corrupt over cloud)");
 }
-if (!groovy.includes(`${HPM_BASE_URL}/upload/mld-icon-192-${pkg.version}.png`)) {
+if (!groovy.includes(`${HPM_BASE_URL}/upload/mdt-icon-192-${pkg.version}.png`)) {
   throw new Error("Generated Groovy index is missing public 192px apple-touch / favicon URL");
 }
-const builtIndex = readFileSync(join(upload, "mld-index.html"), "utf8");
+const builtIndex = readFileSync(join(upload, "mdt-index.html"), "utf8");
 if (!builtIndex.includes("rel=\"manifest\"") || !builtIndex.includes("crossorigin=\"use-credentials\"")) {
   throw new Error("Built index is missing crossorigin=use-credentials on manifest link");
 }
-if (!groovy.includes(',"id":"/mDash"')) {
+if (!groovy.includes(',"id":"/mDashTablet"')) {
   throw new Error("Generated Groovy manifest is missing stable PWA id");
 }
-writeFileSync(join(dist, "ModernLightsDashboard.groovy"), groovy);
-copyFileSync(join(root, "app", "mDashHolidays.groovy"), join(dist, "mDashHolidays.groovy"));
-copyFileSync(join(root, "app", "mDashSynagogue.groovy"), join(dist, "mDashSynagogue.groovy"));
+writeFileSync(join(dist, "mDashTablet.groovy"), groovy);
 
 const driverSrc = join(root, "drivers", DRIVER_FILE);
 const driverOutDir = join(dist, "drivers");
@@ -786,15 +714,10 @@ for (const { name } of FILE_MANAGER_ASSETS) {
 
 writeFileSync(
   join(staging, "file-manager", "README.txt"),
-  `Modern Dashboard — File Manager assets
+  `mDash Tablet — File Manager assets
 
-Minimal setup: after the Groovy app is installed, upload these ${FILE_MANAGER_ASSETS.length} files (exact names).
-Then Apps → Add User App → ${APP_DISPLAY_NAME} → select your devices → Done.
-The dashboard groups devices by Hubitat room automatically.
-
-Installable PWA: open the cloud URL from the app page on your phone.
-Built-in scheduler: manage schedules remotely without Hubitat admin login.
-Fully hosted on your hub — no Maker API or external services.
+After the Groovy app is installed, upload these ${FILE_MANAGER_ASSETS.length} files (exact names).
+Then Apps → Add User App → ${APP_DISPLAY_NAME} → copy the settings of your phone dashboard, or select your devices → Done.
 
 Upload to Settings → File Manager (root folder):
 ${fileManagerAssetList()}
@@ -806,14 +729,11 @@ See ${GITHUB_URL}#readme
 
 writeFileSync(
   join(staging, "BUNDLE-README.txt"),
-  `Modern Dashboard — Hubitat bundle
-
-Minimal setup: select your devices in the app — rooms and layout are automatic.
-Installable PWA via the cloud URL. Built-in remote scheduler. Fully hosted on your hub.
+  `mDash Tablet — Hubitat bundle
 
 IMPORT (installs the Groovy app):
   Settings → Developer Tools → Bundles → Import ZIP
-  Upload: ModernLightsDashboard.bundle.zip
+  Upload: mDashTablet.bundle.zip
 
 THEN (required — bundles cannot install File Manager files or enable OAuth):
   Upload these ${FILE_MANAGER_ASSETS.length} files to Settings → File Manager (root folder, exact names):
@@ -821,18 +741,17 @@ THEN (required — bundles cannot install File Manager files or enable OAuth):
   Apps → Add User App → ${APP_DISPLAY_NAME} → select devices → Done
 
 HPM INSTALL (recommended):
-  Hubitat Package Manager → search for ${HPM_PACKAGE_NAME} → Install
+  Hubitat Package Manager → search for ${APP_DISPLAY_NAME} → Install
   OAuth and File Manager files are handled automatically.
-  Listed in the default HPM repository (no custom repo URL required).
 `
 );
 
-const bundleZip = join(dist, "ModernLightsDashboard.bundle.zip");
+const bundleZip = join(dist, "mDashTablet.bundle.zip");
 rmSync(bundleZip, { force: true });
 execSync(`cd "${staging}" && zip -rq "${bundleZip}" .`, { stdio: "inherit" });
 
 const hpmManifest = {
-  packageName: HPM_PACKAGE_NAME,
+  packageName: APP_DISPLAY_NAME,
   minimumHEVersion: "2.3.0",
   author: APP_AUTHOR,
   version: pkg.version,
@@ -847,8 +766,7 @@ const hpmManifest = {
       id: HPM_APP_ID,
       name: APP_DISPLAY_NAME,
       namespace: NS,
-      alternateNames: [{ name: APP_DISPLAY_NAME, namespace: LEGACY_NS }],
-      location: `${HPM_BASE_URL}/ModernLightsDashboard.groovy`,
+      location: `${HPM_BASE_URL}/mDashTablet.groovy`,
       required: true,
       oauth: true,
       primary: true,
@@ -863,74 +781,21 @@ const hpmManifest = {
       required: true,
     },
   ],
-  files: FILE_MANAGER_ASSETS.filter((asset) => asset.name !== "mld-holiday.js").map(({ id, name }) => ({
+  files: FILE_MANAGER_ASSETS.map(({ id, name }) => ({
     id,
     name,
     location: `${HPM_BASE_URL}/upload/${name}`,
   })),
 };
 
-const holidayFile = FILE_MANAGER_ASSETS.find((asset) => asset.name === "mld-holiday.js");
-const holidayManifest = {
-  packageName: HOLIDAY_PACKAGE_NAME,
-  minimumHEVersion: "2.3.0",
-  author: APP_AUTHOR,
-  version: pkg.version,
-  dateReleased: hpmManifest.dateReleased,
-  licenseFile: LICENSE_URL,
-  releaseNotes: "Optional Shabbat and Yom Tov schedules for Modern Dashboard. Installs mld-holiday.js. Modern Dashboard turns the feature on when that file is in File Manager.",
-  documentationLink: `${GITHUB_URL}#readme`,
-  communityLink: COMMUNITY_LINK,
-  gitHubUrl: GITHUB_URL,
-  apps: [
-    {
-      id: HPM_HOLIDAY_APP_ID,
-      name: HOLIDAY_PACKAGE_NAME,
-      namespace: NS,
-      location: `${HPM_BASE_URL}/mDashHolidays.groovy`,
-      required: true,
-      oauth: false,
-      primary: true,
-    },
-  ],
-  drivers: [],
-  files: [
-    {
-      id: holidayFile.id,
-      name: holidayFile.name,
-      location: `${HPM_BASE_URL}/upload/${holidayFile.name}`,
-    },
-  ],
-};
-
 const hpmManifestJson = JSON.stringify(hpmManifest, null, "\t") + "\n";
-const holidayManifestJson = JSON.stringify(holidayManifest, null, "\t") + "\n";
 mkdirSync(hubitat, { recursive: true });
 writeFileSync(join(hubitat, "packageManifest.json"), hpmManifestJson);
 writeFileSync(join(dist, "packageManifest.json"), hpmManifestJson);
-writeFileSync(join(hubitat, "holidayPackageManifest.json"), holidayManifestJson);
 
-const holidayManifestUrl = PACKAGE_MANIFEST_URL.replace(
-  /packageManifest\.json$/,
-  "holidayPackageManifest.json"
-);
-const holidayRepositoryPackage = {
-  id: HPM_HOLIDAY_PACKAGE_ID,
-  name: HOLIDAY_PACKAGE_NAME,
-  category: "Convenience",
-  location: holidayManifestUrl,
-  description: "Optional Shabbat and Yom Tov schedules for Modern Dashboard. Installs mld-holiday.js. Leave this uninstalled unless you want that feature.",
-  tags: ["Dashboards", "Climate Control"],
-};
-
-const repositoryPath = join(hubitat, "repository.json");
-let existingRepository = {};
-try {
-  existingRepository = JSON.parse(readFileSync(repositoryPath, "utf8"));
-} catch {}
 const currentRepositoryPackage = {
   id: HPM_REPO_PACKAGE_ID,
-  name: HPM_PACKAGE_NAME,
+  name: APP_DISPLAY_NAME,
   category: "Convenience",
   location: PACKAGE_MANIFEST_URL,
   description: PACKAGE_DESCRIPTION,
@@ -943,73 +808,10 @@ const currentRepositoryPackage = {
     "Multimedia",
   ],
 };
-const repositoryPackages = Array.isArray(existingRepository.packages)
-  ? existingRepository.packages.slice()
-  : [];
-const repositoryPackageIndex = repositoryPackages.findIndex(
-  (entry) => entry?.id === HPM_REPO_PACKAGE_ID
-);
-if (repositoryPackageIndex >= 0) repositoryPackages[repositoryPackageIndex] = currentRepositoryPackage;
-else repositoryPackages.push(currentRepositoryPackage);
-const holidayPackageIndex = repositoryPackages.findIndex(
-  (entry) => entry?.id === HPM_HOLIDAY_PACKAGE_ID
-);
-if (holidayPackageIndex >= 0) repositoryPackages[holidayPackageIndex] = holidayRepositoryPackage;
-else repositoryPackages.push(holidayRepositoryPackage);
-const synagogueManifestUrl = PACKAGE_MANIFEST_URL.replace(
-  /packageManifest\.json$/,
-  "synagoguePackageManifest.json"
-);
-const synagogueManifest = {
-  packageName: SYNAGOGUE_PACKAGE_NAME,
-  minimumHEVersion: "2.3.0",
-  author: APP_AUTHOR,
-  version: pkg.version,
-  dateReleased: hpmManifest.dateReleased,
-  licenseFile: LICENSE_URL,
-  releaseNotes: "Optional synagogue schedules for Modern Dashboard. Installs mld-synagogue.js. Modern Dashboard turns the feature on when that file is in File Manager.",
-  documentationLink: `${GITHUB_URL}#readme`,
-  communityLink: COMMUNITY_LINK,
-  gitHubUrl: GITHUB_URL,
-  apps: [
-    {
-      id: HPM_SYNAGOGUE_APP_ID,
-      name: SYNAGOGUE_PACKAGE_NAME,
-      namespace: NS,
-      location: `${HPM_BASE_URL}/mDashSynagogue.groovy`,
-      required: true,
-      oauth: false,
-      primary: true,
-    },
-  ],
-  drivers: [],
-  files: [
-    {
-      id: HPM_SYNAGOGUE_FILE_ID,
-      name: "mld-synagogue.js",
-      location: `${HPM_BASE_URL}/upload/mld-synagogue.js`,
-    },
-  ],
-};
-writeFileSync(join(hubitat, "synagoguePackageManifest.json"), JSON.stringify(synagogueManifest, null, "\t") + "\n");
-const synagogueRepositoryPackage = {
-  id: HPM_SYNAGOGUE_PACKAGE_ID,
-  name: SYNAGOGUE_PACKAGE_NAME,
-  category: "Convenience",
-  location: synagogueManifestUrl,
-  description: "Optional synagogue schedules for Modern Dashboard. Installs mld-synagogue.js. Leave this uninstalled unless you want that feature.",
-  tags: ["Dashboards", "Climate Control"],
-};
-const synagoguePackageIndex = repositoryPackages.findIndex(
-  (entry) => entry?.id === HPM_SYNAGOGUE_PACKAGE_ID
-);
-if (synagoguePackageIndex >= 0) repositoryPackages[synagoguePackageIndex] = synagogueRepositoryPackage;
-else repositoryPackages.push(synagogueRepositoryPackage);
 const hpmRepository = {
-  ...existingRepository,
-  author: existingRepository.author || APP_AUTHOR,
-  gitHubUrl: existingRepository.gitHubUrl || GITHUB_URL,
-  packages: repositoryPackages,
+  author: APP_AUTHOR,
+  gitHubUrl: GITHUB_URL,
+  packages: [currentRepositoryPackage],
 };
 writeFileSync(join(hubitat, "repository.json"), JSON.stringify(hpmRepository, null, "\t") + "\n");
 
@@ -1019,15 +821,15 @@ const blobHeadroom = (p, name) => {
   return ((limit - byteSize(readFileSync(p))) / 1024).toFixed(1);
 };
 console.log("Built:");
-console.log(`  dist/ModernLightsDashboard.groovy       ${kb(join(dist, "ModernLightsDashboard.groovy"))} KB`);
-console.log(`  dist/ModernLightsDashboard.bundle.zip   ${kb(bundleZip)} KB  ← manual Bundles → Import`);
+console.log(`  dist/mDashTablet.groovy       ${kb(join(dist, "mDashTablet.groovy"))} KB`);
+console.log(`  dist/mDashTablet.bundle.zip   ${kb(bundleZip)} KB  ← manual Bundles → Import`);
 for (const { name } of FILE_MANAGER_ASSETS) {
   const path = join(upload, name);
   const limitNote = CLOUD_CRITICAL_JS.has(name) ? "vs 118 KB cloud" : "vs 120 KB";
   console.log(`  dist/upload/${name.padEnd(24)} ${kb(path).padStart(6)} KB  (${blobHeadroom(path, name)} KB headroom ${limitNote})`);
 }
 console.log(`  hubitat/packageManifest.json            (HPM: app + oauth + driver + ${FILE_MANAGER_ASSETS.length} files)`);
-console.log(`  hubitat/repository.json                 (HPM repository listing; in default HPM registry)`);
+console.log(`  hubitat/repository.json                 (HPM repository listing)`);
 console.log(`  dist/packageManifest.json               (copy of HPM manifest)`);
 console.log(`  dist/drivers/${DRIVER_FILE}             (${DRIVER_DISPLAY_NAME} driver, dist copy)`);
 console.log(`  HPM driver URL: ${HPM_DRIVER_LOCATION}`);

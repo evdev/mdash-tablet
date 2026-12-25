@@ -323,10 +323,10 @@ function buildMockData(count) {
     { i: 5102, n: "Master Bedroom Fan", r: 3, s: 0, sp: "off", supSp: "low,medium-low,medium,medium-high,high", hasSw: 1 },
     { i: 5103, n: "Patio DC Fan", r: 7, s: 1, sp: "4", supSp: "1,2,3,4,5,6", hasSw: 1 },
   ];
-  return { config: { pollIntervalMs: 5000, useWebSocket: false, dashboardName: "mDash", defaultTab: "lights", roomOrder: [], navOrder: [], cameraOrder: [], thermostatOrder: [], favorites: [1, 5, 1001, 2103, 2201, 5101], favoriteSizes: {}, htmlSizes: {}, htmlZooms: {}, htmlTitles: {}, embedCards: [], timeCards: [], notificationCards: [], favoritesLayout: [] }, htmlTiles: mockHtmlTilesCatalog(), rooms, devices, outlets: [
+  return { config: { pollIntervalMs: 5000, useWebSocket: false, dashboardName: "mDash Tablet", tempScale: "F", lat: 40.71, lon: -74.01, saver: null, defaultTab: "lights", roomOrder: [], navOrder: [], cameraOrder: [], thermostatOrder: [], favorites: [1, 5, 1001, 2103, 2201, 5101], favoriteSizes: {}, htmlSizes: {}, htmlZooms: {}, htmlTitles: {}, embedCards: [], timeCards: [], notificationCards: [], favoritesLayout: [] }, htmlTiles: mockHtmlTilesCatalog(), rooms, devices, outlets: [
     { i: 601, n: "Kitchen Outlet", r: 2, s: 1 },
     { i: 602, n: "Office Outlet", r: 4, s: 0 },
-  ], thermostats, tempSensors, sensors, valves, locks, garageDoors, music, cameras, windowShades, ceilingFans, hubModes: ["Day", "Evening", "Night", "Away"], currentHubMode: "Day", hsmStatus: "disarmed", hsmAlert: "water", hsmAlertDesc: "Basement leak sensor", hsmEnabled: true, hsmPinEnabled: true, hsmPinRequired: true, thermostatsPopupEnabled: true, outletsSeparateTab: false, roomClimateEnabled: true, schedulerEnabled: true, schedUse24Hour: false, hubTimeZone: (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Denver"), hubNow: Date.now(), triggersEnabled: true, alertsArmed: true, alertsArmSwitchId: 9100, triggerSourceIds: [101, 201], triggerActions: [], unlockPinEnabled: true, unlockPinRequired: true, dashboardPasswordEnabled: false, dashboardPasswordRequired: false, scenes: [{ id: 1, n: "Good Morning" }, { id: 2, n: "Movie Time" }, { id: 3, n: "Good Night" }, { id: 4, n: "Away" }], schedules: [], sunTimes: mockSunTimes(), notifications: [], tileNotifications: [], notificationDeviceIds: [9001], tileNotificationDeviceIds: [9002] };
+  ], thermostats, tempSensors, sensors, valves, locks, garageDoors, music, cameras, windowShades, ceilingFans, hubModes: ["Day", "Evening", "Night", "Away"], currentHubMode: "Day", hsmStatus: "disarmed", hsmAlert: "none", hsmAlertDesc: "", hsmEnabled: true, hsmPinEnabled: true, hsmPinRequired: true, thermostatsPopupEnabled: true, outletsSeparateTab: false, roomClimateEnabled: true, schedulerEnabled: true, schedUse24Hour: false, hubTimeZone: (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Denver"), hubNow: Date.now(), triggersEnabled: true, alertsArmed: true, alertsArmSwitchId: 9100, triggerSourceIds: [101, 201], triggerActions: [], unlockPinEnabled: true, unlockPinRequired: true, dashboardPasswordEnabled: false, dashboardPasswordRequired: false, scenes: [{ id: 1, n: "Good Morning" }, { id: 2, n: "Movie Time" }, { id: 3, n: "Good Night" }, { id: 4, n: "Away" }], schedules: [], sunTimes: mockSunTimes(), notifications: [], tileNotifications: [], notificationDeviceIds: [9001], tileNotificationDeviceIds: [9002] };
 }
 
 function tstatOstateForMode(tm) {
@@ -1141,18 +1141,28 @@ function partitionHolidayList(payload) {
   return { nearRows, laterRows, nearSpans, laterSpans };
 }
 
+// Stand-ins for album photos: a drawn landscape at three times of day.
+function mockPhoto(n) {
+  const [top, low, sun, far, near] = [
+    ["#2b4a7f", "#f6b48a", "#ffe3b0", "#5a5f8c", "#2c3358"],
+    ["#5aa0d8", "#d7ecf7", "#fffbe6", "#7fa7a0", "#3f6b52"],
+    ["#141c3a", "#5b4a86", "#dfe6ff", "#2f2b58", "#141530"],
+  ][(n - 1) % 3];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${low}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1120" cy="430" r="80" fill="${sun}"/><path d="M0 700 L260 480 470 640 760 390 1060 660 1290 520 1600 720V1000H0Z" fill="${far}"/><path d="M0 850C300 730 560 820 830 800S1350 700 1600 820V1000H0Z" fill="${near}"/></svg>`;
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const p = url.pathname;
 
   if (p === "/" ) {
     res.writeHead(200, { "Content-Type": "text/html" });
-  const indexPath = join(distUpload, "mld-index.html");
+  const indexPath = join(distUpload, "mdt-index.html");
     return res.end(existsSync(indexPath) ? readFileSync(indexPath, "utf8") : read("src/index.html"));
   }
   if (p === "/app.css") {
     res.writeHead(200, { "Content-Type": "text/css" });
-    if (existsSync(join(distUpload, "mld-app.css"))) return res.end(readDist("mld-app.css"));
+    if (existsSync(join(distUpload, "mdt-app.css"))) return res.end(readDist("mdt-app.css"));
     const css = read("src/styles.css");
     const marker = "/* __MLD_CSS_SPLIT__ */";
     const idx = css.indexOf(marker);
@@ -1160,7 +1170,7 @@ const server = createServer(async (req, res) => {
   }
   if (p === "/app-post.css") {
     res.writeHead(200, { "Content-Type": "text/css" });
-    if (existsSync(join(distUpload, "mld-app-post.css"))) return res.end(readDist("mld-app-post.css"));
+    if (existsSync(join(distUpload, "mdt-app-post.css"))) return res.end(readDist("mdt-app-post.css"));
     const css = read("src/styles.css");
     const marker = "/* __MLD_CSS_SPLIT__ */";
     const idx = css.indexOf(marker);
@@ -1168,33 +1178,62 @@ const server = createServer(async (req, res) => {
   }
   if (p === "/app.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    if (existsSync(join(distUpload, "mld-app.js"))) return res.end(readDist("mld-app.js"));
+    if (existsSync(join(distUpload, "mdt-app.js"))) return res.end(readDist("mdt-app.js"));
     // Fallback for unbuilt trees: constants + main IIFE in one response (matches production).
     return res.end(read("src/app-pre.js") + "\n" + read("src/app.js"));
   }
   if (p === "/app-core.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-app-core.js"));
+    return res.end(readDist("mdt-app-core.js"));
+  }
+  if (p === "/tablet.css") {
+    res.writeHead(200, { "Content-Type": "text/css" });
+    return res.end(readDist("mdt-tablet.css"));
+  }
+  if (p === "/tablet.js") {
+    res.writeHead(200, { "Content-Type": "application/javascript" });
+    return res.end(readDist("mdt-tablet.js"));
+  }
+  if (p === "/saver" && req.method === "POST") {
+    if (!requireDashAuth(res, url, null)) return;
+    const body = await readJsonBody(req);
+    const ok = Array.isArray(body?.saver?.widgets);
+    if (ok) state.config.saver = body.saver;
+    res.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(ok ? { ok } : { ok, error: "missing screensaver" }));
+  }
+  if (p === "/saver/photos") {
+    if (!requireDashAuth(res, url, null)) return;
+    const found = !!state.config.saver?.photos?.album;
+    res.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(found
+      ? { ok: true, photos: [1, 2, 3].map((n) => `http://${req.headers.host}/__preview/photo/${n}.svg`) }
+      : { ok: false, error: "no album" }));
+  }
+  const photo = p.match(/^\/__preview\/photo\/(\d)\.svg$/);
+  if (photo) {
+    res.writeHead(200, { "Content-Type": "image/svg+xml" });
+    return res.end(mockPhoto(Number(photo[1])));
   }
   if (p === "/app-post.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-app-post.js"));
+    return res.end(readDist("mdt-app-post.js"));
   }
   if (p === "/app-post2.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-app-post2.js"));
+    return res.end(readDist("mdt-app-post2.js"));
   }
   if (p === "/app-post3.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-app-post3.js"));
+    return res.end(readDist("mdt-app-post3.js"));
   }
   if (p === "/app-holiday.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-holiday.js"));
+    return res.end(read("preview/fixtures/phone/mld-holiday.js"));
   }
   if (p === "/app-synagogue.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
-    return res.end(readDist("mld-synagogue.js"));
+    return res.end(read("preview/fixtures/phone/mld-synagogue.js"));
   }
   if (p === "/manifest.webmanifest") {
     res.writeHead(200, { "Content-Type": "application/manifest+json" });
@@ -1206,15 +1245,15 @@ const server = createServer(async (req, res) => {
   }
   if (p === "/icons/icon-192.png") {
     res.writeHead(200, { "Content-Type": "image/png" });
-    return res.end(readB64Icon("mld-icon-192.png", 192));
+    return res.end(readB64Icon("mdt-icon-192.png", 192));
   }
   if (p === "/icons/icon-512.png") {
     res.writeHead(200, { "Content-Type": "image/png" });
-    return res.end(readB64Icon("mld-icon-512.png", 512));
+    return res.end(readB64Icon("mdt-icon-512.png", 512));
   }
   if (p === "/icons/icon-1024.png") {
     res.writeHead(200, { "Content-Type": "image/png" });
-    return res.end(readB64Icon("mld-icon-1024.png", 1024));
+    return res.end(readB64Icon("mdt-icon-1024.png", 1024));
   }
   if (/^\/hub2\/videoStream\/\d+\.mjpg$/.test(p)) {
     res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" });

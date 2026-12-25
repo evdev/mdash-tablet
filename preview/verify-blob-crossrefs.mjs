@@ -5,7 +5,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 import { execSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,42 +18,11 @@ const MLD_SPLIT2 = "// __MLD_SPLIT2__";
 const MLD_SPLIT3 = "// __MLD_SPLIT3__";
 
 const CHUNKS = [
-  "mld-app.js",
-  "mld-app-core.js",
-  "mld-app-post.js",
-  "mld-app-post2.js",
-  "mld-app-post3.js",
-];
-
-const REQUIRED_MLD_FUNCTIONS = [
-  "postCall",
-  "publishMld",
-  "ensureColorPopup",
-  "render",
-  "refreshDevice",
-  "updateStates",
-  "applySchedulesFromData",
-  "renderSchedulerView",
-  "refreshCamerasPopup",
-  "updateQuickNavVisibility",
-  "mergedSensorList",
-  "updateSensorCard",
-  "roomLabel",
-  "currentCategory",
-  "closeQuickPopup",
-  "isPost3Ready",
-  "ensurePost3Loaded",
-  "activateDeferredModule",
-  "renderSensorsPopup",
-  "renderMusicPopup",
-  "refreshBlindsPopup",
-  "refreshFansPopup",
-  "makeShadeTile",
-  "makeFanTile",
-  "makeFavoriteSensorCard",
-  "makeMusicRow",
-  "showTab",
-  "makeFavoriteEntryElement",
+  "mdt-app.js",
+  "mdt-app-core.js",
+  "mdt-app-post.js",
+  "mdt-app-post2.js",
+  "mdt-app-post3.js",
 ];
 
 let failures = 0;
@@ -220,9 +188,9 @@ function auditBuiltBlobs() {
     }
   }
 
-  const app = readFileSync(join(upload, "mld-app.js"), "utf8");
-  if (!app.includes("globalThis.__MLD")) fail("mld-app.js missing globalThis.__MLD bootstrap");
-  else ok("mld-app.js bootstraps globalThis.__MLD");
+  const app = readFileSync(join(upload, "mdt-app.js"), "utf8");
+  if (!app.includes("globalThis.__MLD")) fail("mdt-app.js missing globalThis.__MLD bootstrap");
+  else ok("mdt-app.js bootstraps globalThis.__MLD");
 
   for (const name of CHUNKS.slice(1)) {
     const body = readFileSync(join(upload, name), "utf8");
@@ -231,225 +199,33 @@ function auditBuiltBlobs() {
   }
   ok("post chunks use __MLD IIFE wrapper + Object.assign exports");
 
-  const html = readFileSync(join(upload, "mld-index.html"), "utf8");
+  const html = readFileSync(join(upload, "mdt-index.html"), "utf8");
   const srcHtml = readFileSync(join(root, "src", "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
-  const expected = ["app.js", "app-core.js", "app-post.js", "app-post2.js", "app-post3.js", "app-holiday.js", "app-synagogue.js"];
+  const expected = ["app.js", "app-core.js", "app-post.js", "tablet.js", "app-post2.js", "app-post3.js", "app-holiday.js", "app-synagogue.js"];
   for (let i = 0; i < expected.length; i++) {
     if (!scripts[i] || !scripts[i].includes(expected[i])) {
-      fail(`mld-index.html script[${i}] should be ${expected[i]} (got ${scripts[i] || "missing"})`);
+      fail(`mdt-index.html script[${i}] should be ${expected[i]} (got ${scripts[i] || "missing"})`);
     }
   }
   if (scripts.length !== expected.length) {
-    fail(`mld-index.html unexpected extra scripts: ${scripts.join(", ")}`);
+    fail(`mdt-index.html unexpected extra scripts: ${scripts.join(", ")}`);
   }
-  if (!/<head>[\s\S]*meta name="mld-post3"[\s\S]*<\/head>/.test(html)
-    || !/<head>[\s\S]*meta name="mld-post3"[\s\S]*<\/head>/.test(srcHtml)) {
-    fail("index.html missing mld-post3 meta in head");
+  if (!/<head>[\s\S]*meta name="mdt-post3"[\s\S]*<\/head>/.test(html)
+    || !/<head>[\s\S]*meta name="mdt-post3"[\s\S]*<\/head>/.test(srcHtml)) {
+    fail("index.html missing mdt-post3 meta in head");
   }
   if (!/<script[^>]+src="[^"]*app-post3\.js/.test(srcHtml)) {
     fail("src/index.html must parser-load app-post3.js after app-post2.js");
   } else {
-    ok("mld-index.html boot scripts include parser-loaded post3");
+    ok("mdt-index.html boot scripts include parser-loaded post3");
   }
 }
 
-function auditRuntimeExportChain() {
-  const makeEl = (tag) => {
-    const el = {
-      tagName: String(tag || "div").toUpperCase(),
-      id: "",
-      style: {},
-      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-      dataset: {},
-      hidden: false,
-      disabled: false,
-      textContent: "",
-      innerHTML: "",
-      value: "",
-      checked: false,
-      children: [],
-      parentElement: null,
-      parentNode: null,
-      nextSibling: null,
-      appendChild(c) {
-        this.children.push(c);
-        c.parentElement = this;
-        c.parentNode = this;
-        return c;
-      },
-      insertBefore(c, ref) {
-        const i = ref ? this.children.indexOf(ref) : -1;
-        if (i >= 0) this.children.splice(i, 0, c);
-        else this.children.push(c);
-        c.parentElement = this;
-        c.parentNode = this;
-        return c;
-      },
-      remove() {},
-      setAttribute() {},
-      getAttribute: () => null,
-      removeAttribute() {},
-      hasAttribute: () => false,
-      toggleAttribute() {},
-      addEventListener() {},
-      removeEventListener() {},
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      closest: () => null,
-      focus() {},
-      click() {},
-      getBoundingClientRect: () => ({ top: 0, left: 0, width: 0, height: 0 }),
-    };
-    return el;
-  };
-  const elsById = Object.create(null);
-  const getEl = (id) => {
-    if (id == null || id === "") return null;
-    const key = String(id);
-    if (!elsById[key]) {
-      elsById[key] = makeEl("div");
-      elsById[key].id = key;
-    }
-    return elsById[key];
-  };
-
-  const sandbox = {
-    globalThis: {},
-    console,
-    // No-op timers so dashboard init/polling cannot keep the process alive or
-    // throw after the audit returns (real timers dumped chunk source on exit).
-    setTimeout() { return 0; },
-    clearTimeout() {},
-    setInterval() { return 0; },
-    clearInterval() {},
-    URL,
-    Blob,
-    FormData,
-    AbortController,
-    TextEncoder,
-    TextDecoder,
-    atob,
-    btoa,
-    structuredClone: (x) => x,
-    performance: { now: () => Date.now() },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    navigator: { vibrate: () => {}, userAgent: "verify" },
-    location: { href: "http://localhost/", origin: "http://localhost", pathname: "/", search: "" },
-    history: { replaceState() {} },
-    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-    requestAnimationFrame() { return 0; },
-    cancelAnimationFrame() {},
-    Event: class {},
-    CustomEvent: class {},
-    MutationObserver: class {
-      observe() {}
-      disconnect() {}
-    },
-    ResizeObserver: class {
-      observe() {}
-      disconnect() {}
-    },
-    IntersectionObserver: class {
-      observe() {}
-      disconnect() {}
-    },
-    WebSocket: class {
-      close() {}
-    },
-    Audio: class {
-      play() {
-        return Promise.resolve();
-      }
-      pause() {}
-    },
-    document: {
-      getElementById: (id) => getEl(id),
-      querySelector: (sel) => {
-        const m = String(sel || "").match(/^#([\w-]+)$/);
-        return m ? getEl(m[1]) : null;
-      },
-      querySelectorAll: () => [],
-      createElement: (t) => makeEl(t),
-      createElementNS: () => makeEl("svg"),
-      head: makeEl("head"),
-      body: makeEl("body"),
-      documentElement: makeEl("html"),
-      addEventListener() {},
-      removeEventListener() {},
-    },
-    fetch() {
-      // Leave init() pending so its 404/error path cannot throw after the audit.
-      return new Promise(() => {});
-    },
-  };
-  sandbox.globalThis = sandbox;
-  sandbox.window = sandbox;
-  sandbox.window.addEventListener = () => {};
-  sandbox.window.removeEventListener = () => {};
-  sandbox.addEventListener = sandbox.window.addEventListener;
-  sandbox.removeEventListener = sandbox.window.removeEventListener;
-  const ctx = vm.createContext(sandbox);
-
-  const growth = [];
-  for (const name of CHUNKS) {
-    const code = readFileSync(join(upload, name), "utf8");
-    try {
-      vm.runInContext(code, ctx, { filename: name, timeout: 15000 });
-    } catch (e) {
-      fail(`${name} runtime eval: ${e.message}`);
-      return;
-    }
-    growth.push(`${name}=${Object.keys(sandbox.globalThis.__MLD || {}).length}`);
-  }
-  ok(`__MLD export growth: ${growth.join(" -> ")}`);
-
-  const mld = sandbox.globalThis.__MLD || {};
-  const missing = REQUIRED_MLD_FUNCTIONS.filter((k) => typeof mld[k] !== "function");
-  if (missing.length) fail(`__MLD missing functions after full load: ${missing.join(", ")}`);
-  else ok("critical __MLD functions present after all chunks load");
-
-  try {
-    mld.applySchedulesFromData({ schedulerEnabled: false });
-    ok("applySchedulesFromData({ schedulerEnabled: false }) does not throw");
-  } catch (e) {
-    fail(`applySchedulesFromData with scheduler disabled threw: ${e.message}`);
-  }
-}
-
-async function drainMicrotasks() {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
-}
-
-function drainMacrotask() {
-  // unhandledRejection is a later event-loop turn, not a microtask.
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
-async function main() {
-  const lateErrors = [];
-  const onLate = (err) => {
-    lateErrors.push(err);
-    fail(`late sandbox error: ${err?.message || err}`);
-  };
-  process.on("unhandledRejection", onLate);
-  auditSourceCrossRefs();
-  auditBuiltBlobs();
-  auditRuntimeExportChain();
-  await drainMicrotasks();
-  await drainMacrotask();
-  if (failures || lateErrors.length) {
-    console.error(`\n${failures} blob cross-reference check(s) failed.`);
-    process.exit(1);
-  }
-  console.log("\nAll blob cross-reference checks passed.");
-  // Hung sandbox fetch keeps the event loop alive; exit only after late errors
-  // have had a turn so a success code cannot mask them.
-  process.exit(0);
-}
-
-main().catch((e) => {
-  console.error(e);
+auditSourceCrossRefs();
+auditBuiltBlobs();
+if (failures) {
+  console.error(`\n${failures} blob cross-reference check(s) failed.`);
   process.exit(1);
-});
+}
+console.log("\nAll blob cross-reference checks passed. verify:tablet loads the scripts in a browser.");

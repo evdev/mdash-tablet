@@ -1,10 +1,8 @@
 "use strict";
-// Preload: pure SVG/data constants and stateless helpers for Modern Dashboard.
+// Preload: pure SVG/data constants and stateless helpers for mDash Tablet.
 // Loaded before app.js so the main IIFE can reference these by bare name.
 // Kept in a separate file to stay under the hub's single-file serving limit.
 
-const EXPAND_ALL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 6 6 6-6"/><path d="m6 13 6 6 6-6"/></svg>';
-const COLLAPSE_ALL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 16 6-6 6 6"/><path d="m6 11 6-6 6 6"/></svg>';
 const DRAG_HANDLE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/></svg>';
 const MOVE_UP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>';
 const MOVE_DOWN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg>';

@@ -1,10 +1,10 @@
 {
-  "name": "mDash",
-  "short_name": "mDash",
-  "description": "Minimal-setup Hubitat dashboard — select devices, control from your home screen.",
+  "name": "mDash Tablet",
+  "short_name": "mDash Tablet",
+  "description": "Hubitat dashboard for tablets: two views side by side, a house drawer and a screensaver you design.",
   "start_url": "./dashboard",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#0b0d12",
   "theme_color": "#0b0d12",
   "icons": [
