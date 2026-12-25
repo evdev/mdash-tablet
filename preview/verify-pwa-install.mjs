@@ -15,16 +15,16 @@ import { createHash } from "node:crypto";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const groovy = readFileSync(join(root, "dist", "ModernLightsDashboard.groovy"), "utf8");
+const groovy = readFileSync(join(root, "dist", "mDashTablet.groovy"), "utf8");
 const staticManifest = JSON.parse(
-  readFileSync(join(root, "dist", "upload", "mld-manifest.webmanifest"), "utf8"),
+  readFileSync(join(root, "dist", "upload", "mdt-manifest.webmanifest"), "utf8"),
 );
-const builtIndex = readFileSync(join(root, "dist", "upload", "mld-index.html"), "utf8");
+const builtIndex = readFileSync(join(root, "dist", "upload", "mdt-index.html"), "utf8");
 
 if (!builtIndex.includes("crossorigin=\"use-credentials\"")) {
   throw new Error("index.html manifest link missing crossorigin=use-credentials");
 }
-if (!groovy.includes(',"id":"/mDash"')) {
+if (!groovy.includes(',"id":"/mDashTablet"')) {
   throw new Error("generated manifest missing stable id");
 }
 
@@ -40,7 +40,7 @@ if (/icons\/icon-/.test(manifestBody)) {
 }
 
 const urlMatch = groovy.match(
-  /def src = "(https:\/\/[^"]+\/mld-icon-\$\{size\}-[^"]+\.png)"/,
+  /def src = "(https:\/\/[^"]+\/mdt-icon-\$\{size\}-[^"]+\.png)"/,
 );
 if (!urlMatch) throw new Error("public icon URL template missing from generated Groovy");
 
@@ -61,7 +61,7 @@ for (const [idx, url] of urls.entries()) {
     throw new Error(`icon URL version mismatch: ${url}`);
   }
 
-  const localPath = join(root, "dist", "upload", `mld-icon-${size}-${pkg.version}.png`);
+  const localPath = join(root, "dist", "upload", `mdt-icon-${size}-${pkg.version}.png`);
   const local = readFileSync(localPath);
   if (!isPngSignature(local) || local.readUInt32BE(16) !== Number(size)) {
     throw new Error(`local ${localPath} missing or invalid`);
@@ -116,8 +116,8 @@ const bytes = Buffer.byteLength(JSON.stringify(simulated));
 if (bytes > 2048) throw new Error(`simulated cloud manifest too large: ${bytes} bytes`);
 console.log(`ok simulated cloud manifest ${bytes} bytes`);
 
-const appJs = readFileSync(join(root, "dist", "upload", "mld-app.js"), "utf8");
-const appCore = readFileSync(join(root, "dist", "upload", "mld-app-core.js"), "utf8");
+const appJs = readFileSync(join(root, "dist", "upload", "mdt-app.js"), "utf8");
+const appCore = readFileSync(join(root, "dist", "upload", "mdt-app-core.js"), "utf8");
 if (!builtIndex.includes('id="menu-install"')) {
   throw new Error("built index missing Install app menu item");
 }
@@ -129,6 +129,6 @@ if (!appCore.includes("navigator.standalone")) {
 }
 const CLOUD_SAFE_JS_BLOB = 118 * 1024;
 if (Buffer.byteLength(appJs) >= CLOUD_SAFE_JS_BLOB) {
-  throw new Error(`mld-app.js exceeds cloud-safe limit: ${Buffer.byteLength(appJs)}`);
+  throw new Error(`mdt-app.js exceeds cloud-safe limit: ${Buffer.byteLength(appJs)}`);
 }
 console.log("PWA install contract verified");

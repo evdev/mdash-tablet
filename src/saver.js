@@ -40,7 +40,7 @@
     weather: { label: "Weather now", w: 7, h: 5, size: () => [230, 120] },
     forecast: { label: "Forecast", w: 10, h: 5, size: (o) => [Math.max(3, o.days) * 72, 128] },
     alerts: { label: "Alerts", w: 8, h: 6, size: () => [300, 190] },
-    sensors: { label: "Sensors", w: 10, h: 5, size: (o) => sensorGrid(o).size },
+    sensors: { label: "Sensors", w: 10, h: 5, size: (o, bw, bh) => sensorGrid(o, bw, bh).size },
     thermostat: { label: "Thermostat", w: 8, h: 4, size: () => [330, 120] },
     house: { label: "House status", w: 8, h: 3, size: () => [330, 84] },
     music: { label: "Now playing", w: 8, h: 4, size: () => [330, 96] },
@@ -64,11 +64,11 @@
   }
 
   function defaultConfig() {
-    const widgets = [
-      { type: "clock", x: 2, y: 3, w: 12, h: 7 },
-      { type: "alerts", x: 15, y: 3, w: 8, h: 7 },
-    ];
-    if (pickSensors().length) widgets.push({ type: "sensors", x: 2, y: 11, w: 21, h: 4 });
+    const upright = window.innerHeight > window.innerWidth;
+    const widgets = upright
+      ? [{ type: "clock", x: 2, y: 1, w: 20, h: 5 }, { type: "alerts", x: 2, y: 7, w: 20, h: 4 }]
+      : [{ type: "clock", x: 1, y: 3, w: 13, h: 7 }, { type: "alerts", x: 15, y: 3, w: 8, h: 7 }];
+    if (pickSensors().length) widgets.push(upright ? { type: "sensors", x: 2, y: 12, w: 20, h: 3 } : { type: "sensors", x: 1, y: 11, w: 22, h: 4 });
     return normalize({ on: true, after: 5, bg: "dashboard", photos: {}, widgets });
   }
 
@@ -277,10 +277,17 @@
   }
 
   // ---------- drawing ----------
-  function sensorGrid(o) {
+  // As many columns as make the cards largest in the box they get.
+  function sensorGrid(o, bw, bh) {
     const n = Math.max(1, o.ids.length);
-    const cols = n <= 4 ? n : n <= 6 ? 3 : 4;
-    return { cols, size: [cols * 160 + (cols - 1) * 10, Math.ceil(n / cols) * 132 + (Math.ceil(n / cols) - 1) * 10] };
+    let best = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const size = [cols * 170 - 10, rows * 122 - 10];
+      const zoom = Math.min(bw / size[0], bh / size[1]);
+      if (!best || zoom > best.zoom) best = { cols, size, zoom };
+    }
+    return best;
   }
 
   const empty = (text) => el("div", "saver-card saver-empty", text);
@@ -341,15 +348,14 @@
     },
     sensors(w) {
       const grid = el("div", "saver-sensors");
-      grid.style.setProperty("--cols", String(sensorGrid(w.opts).cols));
       let sig = null;
-      return { el: grid, update() {
+      return { el: grid, place(bw, bh) { grid.style.setProperty("--cols", String(sensorGrid(w.opts, bw, bh).cols)); }, update() {
         const all = sensors();
         const list = w.opts.ids.map((id) => all.find((s) => Number(s.i) === id)).filter(Boolean);
         const now = list.map((s) => s.i + s.t).join();
         if (now !== sig) {
           sig = now;
-          grid.replaceChildren(...(list.length ? list.map((s) => M.makeSensorCard(s, "saver")) : [empty("Choose sensors to show here")]));
+          grid.replaceChildren(...(list.length ? list.map((s) => M.makeSensorCard(s, "favorites")) : [empty("Choose sensors to show here")]));
         }
         for (const s of list) M.updateSensorCard(s);
       } };
@@ -434,15 +440,16 @@
     const board = {
       el: root, stage, parts,
       place() {
-        for (const { w, box, fit } of parts) {
+        for (const { w, box, fit, part } of parts) {
           box.style.left = (w.x / COLS) * 100 + "%";
           box.style.top = (w.y / ROWS) * 100 + "%";
           box.style.width = (w.w / COLS) * 100 + "%";
           box.style.height = (w.h / ROWS) * 100 + "%";
-          const size = WIDGETS[w.type].size?.(w.opts);
-          if (!size || !stage.clientWidth) continue;
+          if (!WIDGETS[w.type].size || !stage.clientWidth) continue;
           const bw = (w.w / COLS) * stage.clientWidth - 12;
           const bh = (w.h / ROWS) * stage.clientHeight - 12;
+          const size = WIDGETS[w.type].size(w.opts, bw, bh);
+          part.place?.(bw, bh);
           fit.style.zoom = String(Math.max(0.2, Math.min(bw / size[0], bh / size[1])));
         }
       },
@@ -720,19 +727,22 @@
     paintSide();
   }
 
-  // First free spot, or the middle when the screen is full.
+  // The first free spot, smaller if the usual size does not fit, or the middle when the screen is full.
   function freeSpot(w, h) {
-    const taken = (x, y) => editor.draft.widgets.some((o) => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
-    for (let y = 1; y <= ROWS - h; y++) for (let x = 1; x <= COLS - w; x++) if (!taken(x, y)) return [x, y];
-    return [Math.floor((COLS - w) / 2), Math.floor((ROWS - h) / 2)];
+    const taken = (x, y, tw, th) => editor.draft.widgets.some((o) => x < o.x + o.w && o.x < x + tw && y < o.y + o.h && o.y < y + th);
+    for (const f of [1, 0.8, 0.6]) {
+      const tw = Math.max(2, Math.round(w * f));
+      const th = Math.max(2, Math.round(h * f));
+      for (let y = 1; y < ROWS - th; y++) for (let x = 1; x < COLS - tw; x++) if (!taken(x, y, tw, th)) return { x, y, w: tw, h: th };
+    }
+    return { x: Math.floor((COLS - w) / 2), y: Math.floor((ROWS - h) / 2), w, h };
   }
 
   function addWidget(type) {
     const { draft } = editor;
     if (draft.widgets.length >= MAX_WIDGETS) { M.flash("The screensaver is full", true, true); return; }
     const def = WIDGETS[type];
-    const [x, y] = freeSpot(def.w, def.h);
-    const w = normalize({ widgets: [{ type, x, y, w: def.w, h: def.h }] }).widgets[0];
+    const w = normalize({ widgets: [{ type, ...freeSpot(def.w, def.h) }] }).widgets[0];
     draft.widgets.push(w);
     editor.picked = w.id;
     redraw();

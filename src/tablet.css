@@ -153,6 +153,18 @@ body { min-height: 0; overflow: hidden; overscroll-behavior: none; }
 .room-view .room-body { padding: 0; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pane-head .btn-on, .pane-head .btn-off { min-height: 44px; padding: 8px 16px; }
 
+.stage .quick-body { color: var(--text); }
+.stage .room-view { text-align: left; }
+.stage .quick-body-favorites .fav-size-square.fan-tile .quick-fav-row-head { padding: 0 20px; }
+.stage .quick-body-favorites .fav-size-square.fan-tile .shade-info { min-width: 0; }
+.stage .quick-body-favorites .fav-size-square.fan-tile .quick-fav-name { max-width: 100%; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage .quick-body-favorites .fav-size-square.fan-tile .quick-fav-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage .quick-body-favorites .sensor-card--valve.fav-size-square .sensor-card-controls { flex-direction: row; gap: 6px; }
+.stage .quick-body-favorites .sensor-card--valve.fav-size-square .sensor-valve-btn { min-height: 44px; padding-inline: 4px; gap: 4px; }
+.stage .quick-body-favorites .sensor-card--valve.fav-size-square > * { flex-shrink: 0; }
+
+.stage .quick-fav-grid > :is(.fav-size-standard, .fav-size-compact) { align-self: stretch; }
+
 /* Lists of tiles use the width a pane really has */
 .stage .quick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; align-items: start; }
 .stage .quick-body-thermostats .quick-fav-grid, .room-tstats { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
@@ -245,7 +257,7 @@ html.saver-on #app { visibility: hidden; }
 .saver-widget { position: absolute; padding: 6px; display: flex; pointer-events: none; }
 .saver-fit { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .saver-fit > * { flex: 1; min-width: 0; min-height: 0; }
-.saver-card, .saver .quick-fav-tstat, .saver .music-row, .saver .sensor-card, .saver-board .fav-notif-card, .saver-board .fav-time-card {
+.saver-card, .saver-board .quick-fav-tstat, .saver-board .music-row, .saver-board .sensor-card:not(.is-alert), .saver-board .fav-notif-card, .saver-board .fav-time-card {
   border: 1px solid var(--stroke); border-radius: 16px; background: var(--panel-2);
 }
 .saver-board[data-bg="photos"] :is(.saver-card, .sensor-card:not(.is-alert), .quick-fav-tstat, .music-row, .fav-notif-card, .attention-row:not(.is-urgent), .fav-time-card) {
@@ -257,7 +269,7 @@ html.saver-on #app { visibility: hidden; }
 .saver-board .fav-time-card[data-style="time_seconds"] .fav-time-clock { font-size: 54px; }
 .saver-board .fav-time-date { font-size: 17px; }
 .saver-board .fav-time-body { gap: 12px; }
-.saver-board .saver-plain { background: none; border: 0; box-shadow: none; }
+.saver-board .saver-plain.fav-time-card, .saver-board[data-bg="photos"] .saver-plain.fav-time-card { background: none; border: 0; box-shadow: none; }
 .saver-board .saver-plain::before { content: none; }
 .saver-board[data-bg="photos"] .saver-plain { text-shadow: 0 2px 14px rgba(0,0,0,0.65); }
 .saver-board :is(.tile-fav, .fav-notif-actions, .fav-notif-dismiss, .music-right, .quick-fav-tstat-controls) { display: none !important; }
@@ -280,6 +292,11 @@ html.saver-on #app { visibility: hidden; }
 .saver-list .attention-row :is(.quick-fav-name, .quick-fav-meta) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .saver-more { padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
 .saver-sensors { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+.saver-sensors .sensor-card { padding: 12px 14px; gap: 4px; }
+.saver-sensors .sensor-card > * { flex-shrink: 0; }
+.saver-sensors :is(.sensor-card-meta, .sensor-card-foot, .sensor-card-actions, .sensor-card-controls) { display: none; }
+.saver-sensors .sensor-card-value { margin-top: auto; font-size: 32px; }
+.saver-sensors .sensor-card-name { margin-bottom: 2px; font-size: 14px; }
 .saver-sensors > .saver-empty { grid-column: 1 / -1; }
 .saver-one { display: flex; }
 .saver-one > * { flex: 1; min-width: 0; }
@@ -309,6 +326,7 @@ html.saver-on #app { visibility: hidden; }
 .saver-editor-head { grid-column: 1 / -1; padding: 10px 16px 10px 20px; border-bottom: 1px solid var(--stroke); }
 .saver-editor-head .quick-title { font-size: 19px; }
 .saver-editor-actions { display: flex; gap: 8px; }
+.saver-editor-actions .confirm-btn { min-height: var(--tap); padding-inline: 20px; border-radius: 999px; }
 .saver-canvas { min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .saver-board.is-editing { border-radius: 14px; box-shadow: 0 0 0 1px var(--stroke-2), var(--shadow); }
 .is-editing .saver-widget { pointer-events: auto; cursor: grab; touch-action: none; border-radius: 12px; outline: 1px dashed color-mix(in srgb, var(--text-faint) 60%, transparent); outline-offset: -2px; }

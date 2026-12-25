@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const src = readFileSync(join(root, "app/ModernLightsDashboard.groovy.template"), "utf8");
+const src = readFileSync(join(root, "app/mDashTablet.groovy.template"), "utf8");
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -58,9 +58,9 @@ assert(src.includes("failReason && s.enabled == true"), "save/toggle must reject
 assert(src.includes("cronParseDayOrInt"), "must parse Quartz day names for nextFire");
 assert(/SUN:\s*1,\s*MON:\s*2/.test(src), "must map SUN–SAT to Quartz 1–7");
 
-assert(src.includes('log.info "Modern Dashboard: schedule ran —'), "must log schedule runs at info");
-assert(src.includes('log.info "Modern Dashboard: schedule skipped —'), "must log mode skips at info");
-assert(src.includes('log.info "Modern Dashboard: schedule test —'), "must log schedule tests at info");
+assert(src.includes('log.info "mDash Tablet: schedule ran —'), "must log schedule runs at info");
+assert(src.includes('log.info "mDash Tablet: schedule skipped —'), "must log mode skips at info");
+assert(src.includes('log.info "mDash Tablet: schedule test —'), "must log schedule tests at info");
 assert(src.includes("def logControl(source, detail)"), "must define logControl helper");
 assert(src.includes('logControl("manual"'), "must log manual dashboard commands at info");
 assert(src.includes('logControl("automation"'), "schedule device cmds must log at info");
@@ -222,7 +222,7 @@ assert(js.includes("function ensurePost3Loaded"), "post3 must load through ensur
 assert(js.includes("loadPost3AfterFirstRender"), "post3 must load after the first render");
 {
   const index = readFileSync(join(root, "src/index.html"), "utf8");
-  assert(/<head>[\s\S]*meta name="mld-post3"[\s\S]*<\/head>/.test(index), "index must advertise the post3 URL in head");
+  assert(/<head>[\s\S]*meta name="mdt-post3"[\s\S]*<\/head>/.test(index), "index must advertise the post3 URL in head");
   assert(/<script[^>]+src="[^"]*app-post3\.js/.test(index), "index must parser-load app-post3.js after app-post2.js");
 }
 

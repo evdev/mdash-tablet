@@ -1,0 +1,155 @@
+// Drives the built dashboard in a real browser at tablet sizes: panes, drawer, room view,
+// screensaver and its designer. Needs `npm run build` first and Playwright with Chromium.
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PORT = Number(process.env.VERIFY_PORT || 5391);
+let chromium;
+try {
+  ({ chromium } = createRequire(import.meta.url)("playwright"));
+} catch {
+  console.error("Playwright is not installed. Run: npm install --no-save playwright && npx playwright install chromium");
+  process.exit(1);
+}
+
+let failures = 0;
+function check(ok, what) {
+  if (ok) console.log("ok:", what);
+  else { failures++; console.error("FAIL:", what); }
+}
+
+const server = spawn("node", ["preview/server.mjs"], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: "ignore" });
+const base = `http://localhost:${PORT}/`;
+for (let i = 0; i < 40; i++) {
+  if (await fetch(base).then((r) => r.ok, () => false)) break;
+  await new Promise((r) => setTimeout(r, 150));
+}
+const browser = await chromium.launch();
+
+async function open(width, height, setup) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  // Weather and cameras stay off the network.
+  await page.route("**/api.open-meteo.com/**", (r) => r.abort());
+  await page.route("**127.0.0.1:1984/**", (r) => r.fulfill({ contentType: "text/html", body: "<body style='background:#234'>" }));
+  if (setup) await setup(page);
+  await page.goto(base);
+  await page.waitForSelector("#app.is-ready .rooms .room");
+  page.setDefaultTimeout(5000);
+  return page;
+}
+const box = (page, sel) => page.locator(sel).first().boundingBox();
+async function dismissNotice(page) {
+  const b = page.locator(".notification-popup.open button", { hasText: "Mark as Read" });
+  if (await b.count()) await b.click();
+}
+async function menu(page, id) {
+  await page.click("#topbar-overflow-btn");
+  await page.click(id);
+}
+const lights = (page) => page.evaluate(() => fetch("data").then((r) => r.json()).then((d) => d.devices.filter((x) => x.s).length));
+
+async function panes() {
+  const page = await open(1280, 800);
+  await dismissNotice(page);
+  let left = await box(page, ".pane.is-left");
+  let right = await box(page, ".pane.is-right");
+  check(left && right && Math.abs(left.width - right.width) < 4, "two views share the width equally");
+  for (const id of ["thermostats", "blinds", "fans", "locks", "sensors", "music", "cameras", "scheduling", "favorites"]) {
+    await page.click("#quick-" + id);
+    await page.waitForTimeout(150);
+    const open = await page.locator(".pane.is-right .pane-body > *").count();
+    const over = await page.evaluate(() => [...document.querySelectorAll(".pane-body")].some((b) => b.scrollWidth > b.clientWidth + 1));
+    check(open > 0 && !over, id + " opens on the right without sideways overflow");
+  }
+  await page.click("#stage-swap");
+  check((await page.locator(".pane.is-left .quick-title").innerText()) === "Favorites", "the two views can trade places");
+  await page.click("#stage-swap");
+  await page.fill("#search", "kitchen");
+  await page.waitForTimeout(150);
+  check((await page.locator(".rooms .room:visible").count()) === 1, "search leaves one room");
+  await page.fill("#search", "");
+  await page.locator(".rooms .room .room-title").first().click();
+  check(await page.locator(".room-view .tile").first().isVisible(), "tapping a room shows its devices beside the rooms");
+  await page.click("#house-btn");
+  await page.waitForTimeout(400);
+  check(await page.locator("#house-drawer").isVisible(), "the drawer opens");
+  await page.mouse.click(300, 400);
+  await page.waitForTimeout(500);
+  check(!(await page.locator("#house-drawer").isVisible()), "a tap outside closes the drawer");
+  await page.reload();
+  await page.waitForSelector("#app.is-ready .rooms .room");
+  check(await page.locator(".pane.is-left").count() === 1, "the layout comes back after a reload");
+  check(!page.errors.length, "no page errors: " + page.errors.join("; "));
+  await page.context().close();
+}
+
+async function sizes() {
+  await Promise.all([[1024, 600], [1024, 768], [800, 1280], [1366, 1024], [600, 960]].map(async ([w, h]) => {
+    const page = await open(w, h);
+    const r = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, down: document.documentElement.scrollHeight - innerHeight,
+      menu: document.getElementById("topbar-overflow-btn").getBoundingClientRect().bottom <= innerHeight }));
+    check(r.over <= 0 && r.down <= 0 && r.menu, `${w} by ${h} fits the screen`);
+    check(!page.errors.length, `${w} by ${h} has no page errors ` + page.errors.join("; "));
+    await page.context().close();
+  }));
+}
+
+async function saver() {
+  const page = await open(1280, 800, (p) => p.clock.install());
+  await dismissNotice(page);
+  await page.clock.runFor(2000);
+  const before = await lights(page);
+  await page.clock.runFor(4 * 60000);
+  check(!(await page.locator(".saver").count()), "no screensaver after four minutes");
+  await page.clock.runFor(75000);
+  check(await page.locator(".saver .fav-time-clock").count() === 1, "the screensaver shows after five idle minutes");
+  const off = page.locator(".rooms .room .btn-off").first();
+  const at = await page.evaluate(() => { const r = document.querySelector(".rooms .room .btn-on").getBoundingClientRect(); return [r.x + 10, r.y + 10]; });
+  await page.mouse.click(...at);
+  await page.clock.runFor(1500);
+  check(!(await page.locator(".saver").count()) && await off.isVisible(), "one tap brings the dashboard back");
+  check((await lights(page)) === before, "that tap switches nothing");
+
+  await menu(page, "#menu-saver");
+  const start = await page.locator(".saver-widget").count();
+  await page.click('.saver-add button:text-is("Forecast")');
+  await page.click('.saver-widget-actions button:text-is("Done")');
+  check(await page.locator(".saver-widget").count() === start + 1, "a widget can be added");
+  const w = page.locator(".saver-widget--clock");
+  const a = await w.boundingBox();
+  await page.mouse.move(a.x + 40, a.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 40, a.y - 60, { steps: 4 });
+  await page.mouse.up();
+  const b = await w.boundingBox();
+  check(b.y < a.y - 20, "a widget can be dragged");
+  await page.click(".saver-editor-actions .confirm-btn");
+  await page.clock.runFor(1000);
+  await page.waitForFunction(() => !document.querySelector(".saver-editor"));
+  const saved = await page.evaluate(() => fetch("data").then((r) => r.json()).then((d) => d.config.saver));
+  check(saved?.widgets.length === start + 1, "the design is saved on the hub");
+  check(!page.errors.length, "screensaver has no page errors " + page.errors.join("; "));
+  await page.context().close();
+}
+
+try {
+  await Promise.all([panes(), sizes()]);
+  await saver();
+} catch (e) {
+  failures++;
+  console.error("FAIL:", e.message);
+} finally {
+  await browser.close();
+  server.kill();
+}
+if (failures) {
+  console.error(`\n${failures} tablet check(s) failed.`);
+  process.exit(1);
+}
+console.log("\nAll tablet checks passed.");

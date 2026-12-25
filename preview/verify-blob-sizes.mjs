@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ensure Hubitat File Manager blobs stay within size limits:
 //   All JS/CSS → 120 KB (File Manager truncates near the ~124 KB ceiling)
-//   Cloud-critical JS (mld-app.js, mld-app-post2.js, mld-app-post3.js) → 118 KB
+//   Cloud-critical JS (mdt-app.js, mdt-app-post2.js, mdt-app-post3.js) → 118 KB
 //     (Hubitat Cloud OAuth/MQTT drops larger responses)
 // Run:  node preview/verify-blob-sizes.mjs
 // Requires:  npm run build  (or existing dist/upload output)
@@ -16,7 +16,7 @@ const upload = join(root, "dist", "upload");
 const HUB_MAX_BLOB = 120 * 1024;
 const CLOUD_SAFE_JS_BLOB = 118 * 1024;
 /** Boot chunks plus post3 are the cloud-critical OAuth JS responses. */
-const CLOUD_CRITICAL_JS = new Set(["mld-app.js", "mld-app-post2.js", "mld-app-post3.js"]);
+const CLOUD_CRITICAL_JS = new Set(["mdt-app.js", "mdt-app-post2.js", "mdt-app-post3.js"]);
 const CHECK_EXTS = new Set([".js", ".css"]);
 
 const failures = [];
