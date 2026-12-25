@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- **Side menu:** A press changes the main view. Holding a button opens that view beside it.
+- **Shared schedules:** Share, check or stop sharing without copying settings. Edits made on the phone appear on the tablet within seconds. Schedules made on the tablet before sharing can move to the phone dashboard.
+- **Shared schedules:** The two dashboards can have different passwords. A refused password is not sent again and again, which could lock out the phone dashboard.
+- **Copy:** Selections that are empty on the phone dashboard are cleared on the tablet. Nothing changes when the hub returns no devices, and a hidden password is not copied.
+- **Alerts:** The dashboard and the screensaver say so when the hub cannot be reached. Water, smoke and CO alarms are also found on sensors that report several readings.
+- **Fixes:** A double tap on the screensaver no longer reaches a button underneath. House drawer buttons keep a tap made during an update.
+
 ## 0.1.0
 
 First version, forked from Modern Dashboard (mDash) 0.4.83.

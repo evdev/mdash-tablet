@@ -33,6 +33,7 @@ class RegLocation {
 class RegApp {
     def id = 1
     void updateSetting(String name, Map m) { RegHub.settings[name] = m }
+    void removeSetting(String name) { RegHub.settings.remove(name) }
 }
 
 // What the hub throws for a 4xx or 5xx answer.
@@ -234,6 +235,9 @@ def phoneWeb = { Map m, String verb ->
 }
 startMain("2026-12-24 08:00")
 RegHub.web = phoneWeb
+phoneAnswers["/schedules"] = { m -> m.query.dash_session == "s1" ? [status: 200, text: '{"ok":true,"schedules":[],"dashSession":"s1","dashSessionExpiresAt":123}'] : [status: 401, text: '{"ok":false,"error":"auth"}'] }
+phoneAnswers["/auth/unlock"] = { m -> new groovy.json.JsonSlurper().parseText(m.body).password == "secret" ? [status: 200, text: '{"ok":true,"session":"s1"}'] : [status: 403, text: '{"ok":false}'] }
+RegHub.settings.locks = [new RegDevice(id: 30, displayName: "Old lock")]
 check(main.phoneDashboards() == ["77": "Home"], "the phone dashboard is found among the hub's apps")
 check(main.phoneIdFromLink("http://192.168.0.2/apps/api/77/dashboard?access_token=x") == "77", "a pasted dashboard link gives the app")
 def copy = main.phoneCopyFrom("77")
@@ -241,16 +245,29 @@ def got = RegHub.settings
 check(copy.ok && copy.failed == [] && copy.linked, "the copy succeeds (${copy})")
 check(got.lights == [type: "capability.switch", value: ["5", "6"]] && got.thermostats.value == ["9"], "selected devices are copied")
 check(got.alertsArmSwitch.value == "12", "a single device stays single")
-check(got.pollSec == [type: "enum", value: "3"] && !got.containsKey("locks") && !got.containsKey("somethingNew"), "only known, filled-in settings are copied")
+check(got.pollSec == [type: "enum", value: "3"] && !got.locks && !got.containsKey("somethingNew"), "only known, filled-in settings are copied")
 check(RegHub.state.roomOrder == "3,1,2" && RegHub.state.favoriteSizesJson == '{"5":"wide"}', "room order and favorites are copied")
 check(!RegHub.state.schedulesJson && !RegHub.state.dashSessionsJson && !RegHub.state.accessToken, "schedules, sessions and the access token are not copied over")
 check(main.phoneCopyFrom("40").ok == false, "another kind of app is refused")
 
+def phoneSetting = { String name -> phoneStatus.appSettings.find { it.name == name } }
+phoneSetting("dashboardPassword").value = "*****"
+RegHub.settings.dashboardPassword = "mine"
+copy = main.phoneCopyFrom("77")
+check(copy.ok && copy.failed == ["dashboardPassword"] && RegHub.settings.dashboardPassword == "mine", "a hidden password does not become the tablet's password")
+phoneSetting("dashboardPassword").value = "secret"
+def ids = phoneStatus.appSettings.collect { it.deviceIdsForDeviceList }
+def lists = phoneStatus.appSettings.collect { it.deviceList }
+phoneStatus.appSettings.each { it.deviceIdsForDeviceList = null; it.deviceList = null }
+RegHub.settings.lights = "kept"
+check(main.phoneCopyFrom("77").ok == false && RegHub.settings.lights == "kept", "a page without devices changes nothing")
+phoneStatus.appSettings.eachWithIndex { it, i -> it.deviceIdsForDeviceList = ids[i]; it.deviceList = lists[i] }
+
 // --- Schedules shared with the phone dashboard ---
-RegHub.settings.dashboardPassword = "secret"
+RegHub.settings.dashboardPassword = "the tablet's own"
+RegHub.state.remove("phoneLink")
+check(main.phoneShare("77").with { it.ok && it.count == 0 } && main.phoneLinked(), "schedules can be shared without copying")
 RegHub.requests = []
-phoneAnswers["/schedules"] = { m -> m.query.dash_session == "s1" ? [status: 200, text: '{"ok":true,"schedules":[],"dashSession":"s1","dashSessionExpiresAt":123}'] : [status: 401, text: '{"ok":false,"error":"auth"}'] }
-phoneAnswers["/auth/unlock"] = { m -> new groovy.json.JsonSlurper().parseText(m.body).password == "secret" ? [status: 200, text: '{"ok":true,"session":"s1"}'] : [status: 403, text: '{"ok":false}'] }
 main.schedulesGet()
 check(RegHub.rendered.status == 200 && reply() == [ok: true, schedules: []], "schedules come from the phone dashboard, unlocked with the copied password (${RegHub.rendered.data})")
 phoneAnswers["/schedules/save"] = { m -> [status: 422, text: '{"ok":false,"error":"That time has passed"}'] }
@@ -258,15 +275,42 @@ RegHub.body = [name: "Late", dash_session: "mine"]
 main.schedulesSave()
 check(RegHub.rendered.status == 422 && reply().error == "That time has passed", "a refused save keeps the phone dashboard's message")
 check(!RegHub.requests[-1].body.contains("dash_session") && !main.parseSchedulesMapResult().map, "a shared schedule is not saved here as well")
-RegHub.settings.dashboardPassword = "other"; RegHub.state.phoneSession = null
+phoneAnswers["/schedules/save"] = { m -> [status: 422, text: '{"ok":false,"error":"device 5 is not available in the lights picker"}'] }
+RegHub.settings.lights = [new RegDevice(id: 5, displayName: "Lamp")]
+main.schedulesSave()
+check(reply().error.startsWith("Lamp is not selected in the phone dashboard"), "a device only the tablet has is named (${reply().error})")
+RegHub.state.phoneSession = null
+def tries = 0
+def newPassword = "changed"
+phoneAnswers["/auth/unlock"] = { m -> tries++; new groovy.json.JsonSlurper().parseText(m.body).password == newPassword ? [status: 200, text: '{"ok":true,"session":"s1"}'] : [status: 403, text: '{"ok":false}'] }
+12.times { RegHub.clock += 5000L; main.schedulesGet() }
+check(RegHub.rendered.status == 409 && tries == 1, "a refused password is explained and not tried again (${tries})")
+phoneSetting("dashboardPassword").value = "changed"
+RegHub.clock += 600000L
 main.schedulesGet()
-check(RegHub.rendered.status == 409, "a different password is explained, not shown as a sign-in")
+check(RegHub.rendered.status == 200 && tries == 2, "a password changed on the phone dashboard is picked up")
 phoneAnswers["/schedules"] = { m -> [status: 500, text: "<html>"] }
 main.schedulesGet()
 check(RegHub.rendered.status == 502 && reply().error.contains("did not answer"), "a phone dashboard that does not answer is explained")
+check(main.phoneShare("77").ok == false && main.phoneLinked(), "a check that fails keeps the sharing")
+phoneAnswers["/schedules"] = { m -> [status: 403, text: '{"ok":false,"error":"scheduler disabled"}'] }
+main.schedulesGet()
+check(reply().error.contains("turned off in the phone dashboard"), "a scheduler turned off on the phone dashboard is explained")
+phoneAnswers["/schedules"] = { m -> [status: 200, text: '{"ok":true,"schedules":[]}'] }
+def sent = []
+phoneAnswers["/schedules/save"] = { m -> sent << new groovy.json.JsonSlurper().parseText(m.body); sent[-1].name == "Bad" ? [status: 422, text: '{"ok":false,"error":"no"}'] : [status: 200, text: '{"ok":true,"id":"p1"}'] }
+def plan = { String name -> [name: name, enabled: true, trigger: [kind: "daily", when: "clock", time: "21:00"], action: [target: "lights", states: [[id: 5, on: false]]]] }
+main.saveSchedulesMap([a: plan("Good"), b: plan("Bad")])
+RegHub.jobs = []
+main.initializeScheduler()
+check(RegHub.jobs == [], "the tablet's own schedules do not run while sharing")
+main.phoneMoveSchedulesFromUi()
+check(sent.size() == 2 && !sent[0].containsKey("id") && main.parseSchedulesMapResult().map.keySet() == ["b"] as Set, "its own schedules can move to the phone dashboard, and a refused one stays")
 main.phoneUnlinkFromUi()
 main.schedulesGet()
-check(RegHub.rendered.status == 200, "after unlinking, schedules are kept here")
+check(RegHub.rendered.status == 200 && reply().schedules.size() == 1, "after unlinking, schedules are kept here")
+check(main.phoneCopyFrom("77").ok && !main.phoneLinked(), "copying again does not turn sharing back on")
+check(main.phoneShare("77").ok && main.phoneLinked(), "the button does")
 
 // --- Screensaver ---
 startMain("2026-12-24 08:00")

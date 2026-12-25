@@ -1,4 +1,4 @@
-// mDash Tablet v0.1.0
+// mDash Tablet v0.1.1
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -16,7 +16,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.1.0"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.1.1"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -84,7 +84,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.1.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.1.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -122,8 +122,8 @@ def mainPage() {
                 }
             }
         }
+        def phones = phoneDashboards()
         section("Copy from your phone dashboard", hideable: true, hidden: state.phoneCopyOk ? true : false) {
-            def phones = phoneDashboards()
             paragraph "<small>Copies the devices, favorites, room order, triggers and options you already chose in mDash. Your phone dashboard is not changed. Copying again replaces what is selected here.</small>"
             if (phones) {
                 input "phoneDashboard", "enum", title: "Phone dashboard", options: phones, required: false,
@@ -135,11 +135,27 @@ def mainPage() {
             input name: "btnPhoneCopy", type: "button", title: "Copy settings"
             if (state.phoneCopyError) paragraph mldCallout("danger", "Not copied", htmlEsc(state.phoneCopyError.toString()))
         }
-        if (state.phoneCopyOk || phoneLinked()) {
+        if (state.phoneCopyOk) {
             section("") {
-                if (state.phoneCopyOk) paragraph mldCallout("success", "Settings copied", htmlEsc(state.phoneCopyOk.toString()) + " Press <b>Done</b> to finish.")
+                paragraph mldCallout("success", "Settings copied", htmlEsc(state.phoneCopyOk.toString()) + " Press <b>Done</b> to finish.")
+            }
+        }
+        if (phoneLinked() || phones || phoneDashboardLink) {
+            section("Schedules on both dashboards") {
                 if (phoneLinked()) {
-                    paragraph "<small><b>Schedules are shared.</b> The tablet shows and edits the phone dashboard's schedules, including Shabbat, holidays and Synagogue. The phone dashboard keeps running them, so nothing runs twice.</small>"
+                    paragraph "<small><b>Schedules are shared.</b> Both dashboards show and edit one list, including Shabbat, holidays and Synagogue. The phone dashboard keeps it and runs it, so nothing runs twice.</small>"
+                } else {
+                    paragraph "<small>Not shared now: the tablet has its own schedules. Share them to see and edit the phone dashboard's schedules on both. This copies nothing else.</small>"
+                }
+                if (state.phoneShareError) paragraph mldCallout("danger", phoneLinked() ? "Problem with sharing" : "Schedules are not shared", htmlEsc(state.phoneShareError.toString()))
+                else if (state.phoneShareOk && phoneLinked()) paragraph mldCallout("success", "Sharing works", htmlEsc(state.phoneShareOk.toString()))
+                input name: "btnPhoneShare", type: "button", title: phoneLinked() ? "Check the connection" : "Share schedules"
+                if (phoneLinked()) {
+                    int paused = phonePausedSchedules().size()
+                    if (paused) {
+                        paragraph mldCallout("warning", "${paused} paused on this tablet".toString(), "Made here before sharing. They do not run while schedules are shared.")
+                        input name: "btnPhoneMove", type: "button", title: "Move them to the phone dashboard"
+                    }
                     input name: "btnPhoneUnlink", type: "button", title: "Stop sharing schedules"
                 }
             }
@@ -635,6 +651,10 @@ def appButtonHandler(btn) {
         createTileNotificationChildDeviceFromUi()
     } else if (btn == "btnPhoneCopy") {
         phoneCopyFromUi()
+    } else if (btn == "btnPhoneShare") {
+        phoneShareFromUi()
+    } else if (btn == "btnPhoneMove") {
+        phoneMoveSchedulesFromUi()
     } else if (btn == "btnPhoneUnlink") {
         phoneUnlinkFromUi()
     } else if (btn == "btnTriggerTest") {
@@ -1664,7 +1684,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.1.0.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.1.1.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1799,7 +1819,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.1.0.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.1.1.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -6390,13 +6410,19 @@ def phoneStateValue(String name, value) {
     return value
 }
 
-def phoneCopyFrom(String phoneId) {
+// Some hub versions may hide a password as stars. That must not become the tablet's password.
+def phoneHiddenPassword(String name, setting) {
+    return setting?.type == "password" && setting.value?.toString() ==~ /[*\u2022\u25CF]+/
+}
+
+// The phone app's status page as [rows: settings by name, state: state by name], or [error: why not].
+def phoneStatus(String phoneId) {
     def status = null
     try { status = phoneHubJson("/installedapp/statusJson/${phoneId}") } catch (e) {
-        return [ok: false, error: "The hub did not return the phone dashboard's settings: ${e.message ?: e}"]
+        return [error: "The hub did not return the phone dashboard's settings: ${e.message ?: e}".toString()]
     }
     if (!(status?.appSettings instanceof List)) {
-        return [ok: false, error: hubSecurity ?
+        return [error: hubSecurity ?
             "The hub did not return the phone dashboard's settings. Check the login under Hub file access." :
             "The hub did not return the phone dashboard's settings. If Hub Login Security is on, fill in Hub file access below first."]
     }
@@ -6406,42 +6432,98 @@ def phoneCopyFrom(String phoneId) {
     def rows = [:]
     status.appSettings.each { if (it?.name != null) rows[it.name.toString()] = it }
     if (!rows.containsKey("lights") && !rows.containsKey("thermostats") && !stateRows.accessToken) {
-        return [ok: false, error: "App ${phoneId} is not a phone dashboard."]
+        return [error: "App ${phoneId} is not a phone dashboard.".toString()]
     }
-    int copied = 0
+    return [rows: rows, state: stateRows]
+}
+
+// What is needed to reach the phone app's schedules. It keeps the phone's own password, so
+// the tablet can have a different one.
+def phoneLinkFrom(String phoneId, Map status) {
+    def token = status.state.accessToken?.toString()
+    if (!token) return null
+    def link = [id: phoneId, token: token]
+    def password = phoneSettingValue(status.rows.dashboardPassword)
+    if (password && !phoneHiddenPassword("dashboardPassword", password)) link.password = password.value
+    return link
+}
+
+def phoneCopyFrom(String phoneId) {
+    def status = phoneStatus(phoneId)
+    if (status.error) return [ok: false, error: status.error]
+    def rows = status.rows
+    def found = [:]
+    def emptied = []
     def deviceIds = [] as Set
-    def failed = []
     phoneSettingNames().each { name ->
         def setting = phoneSettingValue(rows[name])
-        if (setting == null) return
+        if (setting?.count) deviceIds.addAll(setting.value instanceof List ? setting.value : [setting.value])
+        if (setting != null) found[name] = setting
+        else if (rows[name]?.type?.toString() ==~ /(capability|device)\..*/) emptied << name
+    }
+    // Read everything first: a page this app does not understand must not clear the selections.
+    if (!deviceIds) return [ok: false, error: "No devices were found in the phone dashboard's settings. Nothing was changed."]
+    int copied = 0
+    def failed = []
+    found.each { name, setting ->
+        if (phoneHiddenPassword(name, setting)) { failed << name; return }
         try {
             app.updateSetting(name, [type: setting.type, value: setting.value])
             copied++
-            if (setting.value instanceof List) deviceIds.addAll(setting.value)
         } catch (e) {
             failed << name
             log.warn "mDash Tablet: could not copy setting ${name}: ${e.message ?: e}"
         }
     }
+    // Nothing is selected there any more, so nothing stays selected here.
+    emptied.each { name -> try { app.removeSetting(name) } catch (e) { log.warn "mDash Tablet: could not clear setting ${name}: ${e.message ?: e}" } }
     phoneStateNames().each { name ->
-        def value = phoneStateValue(name, stateRows[name])
+        def value = phoneStateValue(name, status.state[name])
         if (value != null) state[name] = value
     }
-    def token = stateRows.accessToken?.toString()
-    if (token) state.phoneLink = [id: phoneId, token: token]
-    else state.remove("phoneLink")
+    def result = [ok: true, settings: copied, devices: deviceIds.size(), failed: failed, linked: false]
+    // Stop sharing schedules is a choice that copying again does not undo.
+    if (state.phoneShareOff != true) {
+        def shared = phoneShare(phoneId, status)
+        result.linked = shared.ok
+        result.schedules = shared.count
+        result.shareError = shared.error
+    }
+    return result
+}
+
+// Links the schedules after checking that the phone app really answers.
+def phoneShare(String phoneId, Map known = null) {
+    def status = known ?: phoneStatus(phoneId)
+    if (status.error) return [ok: false, error: status.error]
+    def link = phoneLinkFrom(phoneId, status)
+    if (!link) return [ok: false, error: "The phone dashboard has no access token yet. Turn on OAuth for it and open its app page once."]
+    def before = state.phoneLink
+    state.phoneLink = link
     state.remove("phoneSession")
-    return [ok: true, settings: copied, devices: deviceIds.size(), failed: failed, linked: token ? true : false]
+    def res = phoneCall("/schedules")
+    def body = phoneBody(res)
+    if (res.status == 200 && body?.schedules instanceof List) {
+        state.remove("phoneShareOff")
+        return [ok: true, count: body.schedules.size()]
+    }
+    // Keep a link that is already there: without it, this app would start running schedules of its own.
+    if (before == null) state.remove("phoneLink")
+    else if (before.id != link.id) state.phoneLink = before
+    return [ok: false, error: phoneProblem(res)]
+}
+
+def phoneChosenId() {
+    def id = phoneDashboard?.toString()?.trim() ?: phoneIdFromLink(phoneDashboardLink?.toString())
+    if (id) return id
+    def found = phoneDashboards()
+    return found.size() == 1 ? found.keySet().first() : null
 }
 
 def phoneCopyFromUi() {
     state.remove("phoneCopyError")
     state.remove("phoneCopyOk")
-    def id = phoneDashboard?.toString()?.trim() ?: phoneIdFromLink(phoneDashboardLink?.toString())
-    if (!id) {
-        def found = phoneDashboards()
-        if (found.size() == 1) id = found.keySet().first()
-    }
+    def id = phoneChosenId()
     if (!id) {
         state.phoneCopyError = "Choose a phone dashboard first."
         return
@@ -6452,22 +6534,64 @@ def phoneCopyFromUi() {
         return
     }
     def text = "Copied ${result.devices} devices and ${result.settings} settings, with your favorites, room order and triggers."
-    if (result.failed) text += " Not copied: ${result.failed.join(', ')}."
-    if (!result.linked) text += " Schedules could not be shared, because the phone dashboard has no access token yet."
+    if (result.failed) text += " Not copied: ${result.failed.join(', ')}. Set these yourself below."
     state.phoneCopyOk = text
+    if (result.shareError) state.phoneShareError = result.shareError
+    else state.remove("phoneShareError")
     log.info "mDash Tablet: ${text}"
     try { updated() } catch (e) { log.warn "mDash Tablet: refresh after the copy failed: ${e.message ?: e}" }
 }
 
+def phoneShareFromUi() {
+    state.remove("phoneShareError")
+    state.remove("phoneShareOk")
+    def id = phoneLinked() ? state.phoneLink.id.toString() : phoneChosenId()
+    if (!id) {
+        state.phoneShareError = "Choose a phone dashboard under Copy from your phone dashboard first."
+        return
+    }
+    def shared = phoneShare(id)
+    if (!shared.ok) {
+        state.phoneShareError = shared.error
+        return
+    }
+    state.phoneShareOk = "The phone dashboard answered. It has ${shared.count} schedule${shared.count == 1 ? '' : 's'}.".toString()
+    try { initializeScheduler() } catch (e) { log.warn "mDash Tablet: scheduler init failed: ${e}" }
+}
+
 def phoneUnlinkFromUi() {
-    state.remove("phoneLink")
-    state.remove("phoneSession")
-    state.remove("phoneCopyOk")
+    ["phoneLink", "phoneSession", "phoneShareOk", "phoneShareError"].each { state.remove(it) }
+    state.phoneShareOff = true
     try { initializeScheduler() } catch (e) { log.warn "mDash Tablet: scheduler init failed: ${e}" }
 }
 
 def phoneLinked() {
     return state.phoneLink?.id != null && state.phoneLink?.token != null
+}
+
+// Schedules made on the tablet before sharing. They are kept, but do not run while linked.
+def phonePausedSchedules() {
+    def parsed = parseSchedulesMapResult()
+    return parsed.ok == true && parsed.map instanceof Map ? parsed.map : [:]
+}
+
+def phoneMoveSchedulesFromUi() {
+    if (!phoneLinked()) return
+    state.remove("phoneShareError")
+    def map = phonePausedSchedules()
+    int moved = 0
+    def problems = []
+    for (id in map.keySet().toList()) {
+        def s = map[id]
+        def res = phoneCall("/schedules/save", [:], [name: s?.name, enabled: s?.enabled == true, trigger: s?.trigger, action: s?.action, onlyInModes: s?.onlyInModes ?: []])
+        if (res.status == 200 && phoneBody(res)?.ok == true) {
+            map.remove(id)
+            saveSchedulesMap(map)
+            moved++
+        } else problems << "${s?.name ?: id}: ${phoneProblem(res)}".toString()
+    }
+    state.phoneShareOk = "Moved ${moved} schedule${moved == 1 ? '' : 's'} to the phone dashboard.".toString()
+    if (problems) state.phoneShareError = "Not moved. " + problems.join(" ")
 }
 
 def phoneHttp(String path, Map query, body) {
@@ -6502,16 +6626,70 @@ def phoneHttp(String path, Map query, body) {
     return out
 }
 
-// The phone dashboard may ask for its own password. It was copied with the other settings.
+def phoneSend(String path, Map query, body) {
+    def session = state.phoneSession?.toString()
+    return phoneHttp(path, session ? (query ?: [:]) + [dash_session: session] : query, body)
+}
+
+// One request to the phone app, signing in again when it asks for that.
+def phoneCall(String path, Map query = [:], body = null) {
+    def res = phoneSend(path, query, body)
+    if (res.status == 401 && phoneUnlock()) res = phoneSend(path, query, body)
+    if (res.status == 401 && phoneRelink()) {
+        res = phoneSend(path, query, body)
+        if (res.status == 401 && phoneUnlock()) res = phoneSend(path, query, body)
+    }
+    return res
+}
+
+// The phone dashboard may ask for its own password. A refused one is not sent again: five wrong
+// tries make the phone dashboard refuse everybody's password for a while.
 def phoneUnlock() {
-    def password = dashboardPassword?.toString()?.trim()
+    def link = state.phoneLink
+    if (link?.refused == true) return false
+    def password = link?.password?.toString() ?: dashboardPassword?.toString()?.trim()
     if (!password) return false
     def res = phoneHttp("/auth/unlock", [:], [password: password])
-    try {
-        def session = new groovy.json.JsonSlurper().parseText(res.text)?.session
-        if (session) { state.phoneSession = session.toString(); return true }
-    } catch (e) {}
+    def session = phoneBody(res)?.session
+    if (session) { state.phoneSession = session.toString(); return true }
+    if (res.status == 403) state.phoneLink = link + [refused: true]
     return false
+}
+
+// The phone app's password or token may have changed since. Looks again, at most every ten minutes.
+def phoneRelink() {
+    long last = 0L
+    try { last = (state.phoneRelinkAt ?: 0L) as long } catch (e) { last = 0L }
+    if (now() - last < 600000L) return false
+    state.phoneRelinkAt = now()
+    def old = state.phoneLink
+    def status = phoneStatus(old.id.toString())
+    def link = status.error ? null : phoneLinkFrom(old.id.toString(), status)
+    if (!link || (link.token == old.token?.toString() && link.password == old.password?.toString())) return false
+    state.phoneLink = link
+    state.remove("phoneSession")
+    return true
+}
+
+def phoneBody(res) {
+    def text = res?.text?.trim()
+    if (!text?.startsWith("{")) return null
+    try { return new groovy.json.JsonSlurper().parseText(text) } catch (e) { return null }
+}
+
+// Why a request failed, for the person reading it.
+def phoneProblem(res) {
+    if (res.status == 401) return "The phone dashboard did not accept this tablet's sign-in. Open the mDash Tablet app on the hub and press Check the connection."
+    if (res.status == 404 && !phoneBody(res)?.error) return "The phone dashboard was not found. If you installed it again, stop sharing schedules in the mDash Tablet app and share them again."
+    def error = phoneBody(res)?.error?.toString()
+    if (error == "scheduler disabled") return "The scheduler is turned off in the phone dashboard's settings."
+    def m = (error ?: "") =~ /^(?:device|thermostat) (\d+) is not available in the .* picker$/
+    if (m.find()) {
+        def name = null
+        try { name = findDashboardDevice(m.group(1))?.displayName } catch (e) { name = null }
+        return "${name ?: 'Device ' + m.group(1)} is not selected in the phone dashboard. Select it there too, because the phone dashboard runs the schedules.".toString()
+    }
+    return error ?: "The phone dashboard did not answer. Its schedules cannot be shown."
 }
 
 def phoneProxy(String path, boolean post = false) {
@@ -6523,18 +6701,15 @@ def phoneProxy(String path, boolean post = false) {
     }
     def query = [:]
     ["span", "days", "day"].each { name -> if (params?."${name}" != null) query[name] = params."${name}".toString() }
-    def res = null
-    for (int attempt = 0; attempt < 2; attempt++) {
-        def withSession = state.phoneSession ? query + [dash_session: state.phoneSession.toString()] : query
-        res = phoneHttp(path, withSession, body)
-        if (res.status != 401 || !phoneUnlock()) break
-    }
-    if (res.status == 401) {
-        return renderJsonNoStore('{"ok":false,"error":"The phone dashboard has a different password. Copy its settings again in the mDash Tablet app."}', 409)
-    }
-    if (!res.text?.trim()?.startsWith("{")) {
-        log.warn "mDash Tablet: phone dashboard ${path} failed: ${res.error ?: res.status}"
-        return renderJsonNoStore('{"ok":false,"error":"The phone dashboard did not answer. Its schedules cannot be shown."}', 502)
+    def res = phoneCall(path, query, body)
+    def answer = phoneBody(res)
+    if (answer == null || res.status == 401 || (path.startsWith("/schedules") && answer.ok != true)) {
+        if (answer == null) log.warn "mDash Tablet: phone dashboard ${path} failed: ${res.error ?: res.status}"
+        // Not 401: the browser would ask for the tablet's own password.
+        def status = res.status == 401 ? 409 : (answer == null ? 502 : res.status)
+        def failure = (answer instanceof Map && res.status != 401 ? answer : [:]) + [ok: false, error: phoneProblem(res)]
+        ["dashSession", "dashSessionExpiresAt"].each { failure.remove(it) }
+        return renderJsonNoStore(groovy.json.JsonOutput.toJson(failure), status)
     }
     // Its session belongs to this app, not to the browser.
     def text = res.text.trim().replaceAll(/,"dashSession":"[^"]*","dashSessionExpiresAt":\d+/, "")

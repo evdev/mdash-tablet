@@ -478,7 +478,7 @@
 
   function blocked() {
     return !APP.classList.contains("is-ready") || document.hidden || editor || APP.classList.contains("reorder-mode") || M.isRenameMode()
-      || !!document.querySelector(".confirm-popup.open, .pin-pad-popup.open, .dash-gate-popup.open, .camera-overlay-popup.open, .fav-embed-expanded")
+      || !!document.querySelector(".confirm-popup.open, .pin-pad-popup.open, .dash-gate-popup.open, .camera-overlay-popup.open, .fav-embed-expanded, .sched-time-sheet.open")
       || !!document.fullscreenElement?.matches("video, iframe");
   }
 
@@ -519,9 +519,11 @@
     saver = null;
     layout.saver = false;
     document.documentElement.classList.remove("saver-on");
-    root.classList.remove("is-on");
+    // It keeps catching touches while it fades, so the second tap of a double tap does not
+    // switch something underneath.
+    root.classList.replace("is-on", "is-leaving");
     boards.delete(board);
-    setTimeout(() => root.remove(), 420);
+    setTimeout(() => root.remove(), 450);
     if (M.viewOn("cameras")) M.showView("cameras");
     M.refresh();
     M.startPolling();
@@ -529,7 +531,7 @@
 
   function paintUrgent() {
     if (!saver) return;
-    const items = M.attention().filter((a) => a.urgent);
+    const items = M.attention().filter((a) => a.urgent || a.lost);
     saver.urgent.replaceChildren(...items.slice(0, 3).map((a) => M.attentionRow(a)));
     saver.urgent.classList.toggle("is-on", items.length > 0);
   }

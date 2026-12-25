@@ -5,8 +5,9 @@ from [mDash (Modern Dashboard)](https://github.com/evdev/hubitat-modern-dashboar
 and keeps its look, but it is its own app with its own layout. The two can run on the
 same hub. The hub serves everything itself.
 
-- **Two views at once.** Pick any two from the side menu, drag the line between them,
-  swap them, or let one fill the screen. Portrait stacks them.
+- **Two views at once.** Press a view in the side menu to make it the main one. Hold it for
+  half a second to open it beside the main one, and hold it again to close it. Drag the line
+  between the two, swap them, or let one fill the screen. Portrait stacks them.
 - **Whole rooms.** Tap a room to see its lights, outlets, climate, blinds, fans, locks,
   music and sensors on one page, beside the room list.
 - **House drawer.** Pull it from the right edge for what needs attention, hub mode,
@@ -49,12 +50,24 @@ The copy reads the mDash app on the same hub and changes nothing there. It bring
 
 After that the two are independent. Copying again replaces what the tablet has.
 
-**Schedules are shared, not copied.** The phone dashboard keeps running them, and the
-tablet shows and edits the same ones, including Shabbat, holidays and Synagogue when those
-packages are installed. Two copies would send every command twice. Press **Stop sharing
-schedules** on the app page to give the tablet its own.
+## Schedules on both dashboards
 
-The copy uses two pages that the hub's own interface uses (`/hub2/appsList` and
+**Schedules are shared, not copied.** There is one list. The phone dashboard keeps it and
+runs it, and the tablet shows and edits that same list, including Shabbat, holidays and
+Synagogue when those packages are installed. Two copies would send every command twice.
+
+Copying the settings also shares the schedules. To share them without copying anything, press
+**Share schedules** on the app page. **Check the connection** tells you whether it works.
+
+- An edit on one dashboard appears on the other within seconds when both are open. If the
+  same schedule is edited on both at once, the last save wins.
+- A schedule can only use devices that are selected in the phone dashboard.
+- Schedules made on the tablet before sharing are paused, not deleted. **Move them to the
+  phone dashboard** puts them in the shared list.
+- **Stop sharing schedules** gives the tablet its own list again. Copying again does not turn
+  sharing back on.
+
+Copying and sharing use two pages that the hub's own interface uses (`/hub2/appsList` and
 `/installedapp/statusJson`). Hubitat does not document them, so an update could change them.
 
 ## Screensaver
