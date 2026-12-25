@@ -733,7 +733,10 @@
     for (const f of [1, 0.8, 0.6]) {
       const tw = Math.max(2, Math.round(w * f));
       const th = Math.max(2, Math.round(h * f));
-      for (let y = 1; y < ROWS - th; y++) for (let x = 1; x < COLS - tw; x++) if (!taken(x, y, tw, th)) return { x, y, w: tw, h: th };
+      // Away from the edges first.
+      for (const edge of [1, 0]) {
+        for (let y = edge; y <= ROWS - th - edge; y++) for (let x = edge; x <= COLS - tw - edge; x++) if (!taken(x, y, tw, th)) return { x, y, w: tw, h: th };
+      }
     }
     return { x: Math.floor((COLS - w) / 2), y: Math.floor((ROWS - h) / 2), w, h };
   }
