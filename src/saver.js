@@ -607,7 +607,7 @@
       const calendar = M.calendarKit.makeCalendar({
         key: live ? screen.id + "." + screen.widgets.filter((x) => x.type === "calendar").indexOf(w) : null,
         view: w.opts.view, cals: w.opts.cals, now: () => nowMs(ctx),
-        onTouch: () => { if (live) holdUntil = Date.now() + HOLD_SCREEN_MS; },
+        onTouch: live ? () => { holdUntil = Date.now() + HOLD_SCREEN_MS; } : null,
       });
       card.appendChild(calendar.el);
       return { el: card, idle: () => !M.calendarCount, update: calendar.update, place: (bw, bh, size) => calendar.place(size[0] - 24, size[1] - 20) };

@@ -86,7 +86,10 @@ The **Calendar** tab appears within a few seconds. For the screensaver, add the 
 or the ready-made **Calendar** screen. Repeat the steps for more calendars, up to eight.
 
 - Tap **Day**, **4 days**, **Week**, **Month**, **Year** or **Agenda** on the calendar to change it. Each tablet remembers
-  its choice. On the screensaver, a tap anywhere else goes back to the dashboard.
+  its choice.
+- A long title goes on below its event while there is room, and is cut off only where another event is in the way. Tap an
+  event, also on the screensaver, to see all of it.
+- On the screensaver, a tap anywhere else goes back to the dashboard.
 - It is read only, and shows last year to next year. The hub asks Google for changes every 15 minutes while a
   calendar is on a screen.
 - The secret address stays on the hub. Tablets get the events. Anyone who can open the dashboard can see them.

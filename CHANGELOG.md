@@ -3,8 +3,8 @@
 ## 0.4.0
 
 - **Google Calendar:** Paste a calendar's secret address in the Hubitat app under **Google Calendar**, and it is connected. No Google developer account or sign-in. Up to eight calendars, each with its own color.
-- **Calendar tab:** Day, 4 days, week, month, year and agenda. One tap changes the view, and the tablet remembers it. Tap an event for its details.
-- **Screensaver:** A **Google Calendar** widget with the same views. A tap on a view or an arrow changes the calendar, and a tap anywhere else still closes the screensaver. There is a ready-made **Calendar** screen.
+- **Calendar tab:** Day, 4 days, week, month, year and agenda. One tap changes the view, and the tablet remembers it. Long titles are shown in full wherever there is room. Tap an event for its details.
+- **Screensaver:** A **Google Calendar** widget with the same views. A tap on a view or an arrow changes the calendar, a tap on an event shows all of it, and a tap anywhere else still closes the screensaver. There is a ready-made **Calendar** screen.
 
 ## 0.3.2
 

@@ -25,6 +25,7 @@ export function sampleCalendars(now = new Date()) {
         timed("Plumber", 3, "0800", "1000"),
         days("Grandma visits", 2, 4),
         days("Dad's birthday", 5, 1, { r: "FREQ=YEARLY", u: 3 }),
+        timed("Pick up the dry cleaning and drop off the library books", 1, "1830", "1900"),
         timed("Piano recital", 9, "1700", "1830", { l: "Music school" }),
         days("Ski trip", 16, 6),
       ],

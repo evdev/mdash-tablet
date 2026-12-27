@@ -13,6 +13,10 @@
   const CHECK_MS = 5 * 60 * 1000;
   const BACK_MS = 5 * 60 * 1000; // back to today after this long without a touch
   const AGENDA_DAYS = 60;
+  const DETAIL_MS = 60 * 1000; // an event opened on the screensaver closes again
+  const NEAR_PX = 12;
+  const STEP_PX = 9; // how far an event on top of another is moved in
+  const LINE_PX = 21; // a line of the month, and of the all-day events
   const arrow = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
 
   const el = (tag, cls, text) => {
@@ -115,8 +119,10 @@
   const shown = new Set();
   const paintAll = () => { for (const c of shown) { if (c.el.isConnected) c.update(); else if (c.placed) shown.delete(c); } };
 
-  // key: where its view is remembered, or null. view: the one it starts with. touch: days and
-  // events can be tapped too. bar: the heading of the tab, which then has the title and arrows. now: the time, which the screensaver's preview can change.
+  // key: where its view is remembered, or null. view: the one it starts with. touch: it is in the
+  // tab, where it scrolls and days can be tapped. onTouch: called for each use on the screensaver.
+  // bar: the heading of the tab, which then has the title and arrows. now: the time, which the
+  // screensaver's preview can change.
   function makeCalendar({ key, view: usual, cals, touch, bar, now = Date.now, onTouch }) {
     const root = el("div", "cal");
     const kept = key && stored(VIEW_KEY, {})[key];
@@ -127,6 +133,8 @@
     let touchedAt = 0;
     let held = false;
     let detail = null;
+    let detailTimer = 0;
+    let hits = []; // [element, event] for each event on screen
 
     const today = () => dayAt(now());
     const at = () => anchor ?? today();
@@ -147,7 +155,7 @@
     const next = button("ghost-btn icon-btn cal-step", null, "Later", () => step(1));
     back.innerHTML = arrow("m14.5 6-6 6 6 6");
     next.innerHTML = arrow("m9.5 6 6 6-6 6");
-    const todayBtn = button("ghost-btn cal-today", "Today", null, () => { anchor = null; scrollTo = "now"; update(); });
+    const todayBtn = button("ghost-btn cal-today", "Today", null, () => { anchor = null; scrollTo = "now"; closeDetail(); update(); });
     const steps = el("div", "cal-steps");
     steps.append(back, todayBtn, next);
     const seg = el("div", "topbar-overflow-segment cal-views");
@@ -166,7 +174,7 @@
       tools.append(steps, seg);
       head.append(title, tools);
     }
-    // On the screensaver, any other tap goes back to the dashboard.
+    // On the screensaver, a tap beside these and the events goes back to the dashboard.
     tools.addEventListener("click", (e) => { e.stopPropagation(); onTouch?.(); });
     root.append(head, body);
     for (const box of bar ? [root, steps] : [root]) box.addEventListener("pointerdown", () => { touchedAt = Date.now(); held = true; });
@@ -180,6 +188,7 @@
       anchor = day === today() ? null : day;
       scrollTo = "now";
       if (key) store(VIEW_KEY, { ...stored(VIEW_KEY, {}), [key]: { usual, view } });
+      closeDetail();
       update();
       body.scrollTop = 0;
     }
@@ -216,6 +225,7 @@
       if (!canMove(by)) return;
       const day = moved(by);
       anchor = day === today() ? null : day;
+      closeDetail();
       update();
     }
 
@@ -272,10 +282,10 @@
         const problem = data?.calendars.find((c) => c.error)?.error;
         return note(problem || (failed ? "Cannot get the calendar from the hub" : "Getting your calendar…"));
       }
-      closeDetail();
       const top = body.scrollTop;
       const scroll = body.querySelector(".cal-scroll")?.scrollTop;
       body.replaceChildren();
+      hits = [];
       ({ day: paintGrid, days4: paintGrid, week: paintGrid, month: paintMonth, year: paintYear, agenda: paintAgenda })[view](ms);
       body.scrollTop = top;
       const hours = body.querySelector(".cal-scroll");
@@ -283,7 +293,7 @@
       scrollTo = "";
     }
 
-    const note = (text) => { body.replaceChildren(el("div", "cal-note", text)); scrollTo = "now"; };
+    const note = (text) => { hits = []; closeDetail(); body.replaceChildren(el("div", "cal-note", text)); scrollTo = "now"; };
 
     function paintLegend() {
       const list = data?.calendars || [];
@@ -303,7 +313,7 @@
     }
 
     // ---------- pieces ----------
-    // Taps work in the tab only.
+    // In the tab. The screensaver has tapNear() instead.
     function onTap(node, label, act) {
       if (!touch) return node;
       node.setAttribute("role", "button");
@@ -321,6 +331,7 @@
       const n = el("div", "cal-event " + cls);
       n.style.setProperty("--cal", colorOf(e.cal));
       n.append(...kids);
+      hits.push([n, e]);
       return onTap(n, e.title + ", " + whenText(e), () => openDetail(e));
     }
 
@@ -337,14 +348,36 @@
       card.append(info, close);
       detail = card;
       root.append(card);
+      if (touch) return;
+      card.addEventListener("click", (ev) => { ev.stopPropagation(); closeDetail(); });
+      detailTimer = setTimeout(closeDetail, DETAIL_MS);
     }
-    function closeDetail() { detail?.remove(); detail = null; }
+    function closeDetail() { clearTimeout(detailTimer); detail?.remove(); detail = null; }
     if (touch) body.addEventListener("click", closeDetail);
+    else if (onTouch) body.addEventListener("click", tapNear);
+
+    // On the screensaver events can be too small to hit exactly, so the nearest one counts.
+    function tapNear(ev) {
+      let best = null;
+      let least = NEAR_PX;
+      for (const [n, e] of hits) {
+        const b = n.getBoundingClientRect();
+        const away = Math.hypot(Math.max(b.left - ev.clientX, 0, ev.clientX - b.right), Math.max(b.top - ev.clientY, 0, ev.clientY - b.bottom));
+        if (away < least) { least = away; best = e; }
+      }
+      if (!best) return;
+      ev.stopPropagation();
+      M.hapticTap();
+      onTouch();
+      openDetail(best);
+    }
 
     const isBar = (e) => e.allDay || e.last > e.first;
 
     // Events of some days in a row, in lines under each other. Days with more than fit get "+2 more".
-    function rows(box, items, first, days, limit, row0) {
+    // box is on screen already. grow: the height of the lines
+    // in pixels, for titles that take more than one line where there is room.
+    function rows(box, items, first, days, limit, row0, grow) {
       const list = items.filter((e) => e.first < first + days && e.last >= first)
         .sort((a, b) => Math.max(a.first, first) - Math.max(b.first, first) || isBar(b) - isBar(a) || (isBar(a) ? b.last - a.last : a.start - b.start));
       const from = (e) => Math.max(e.first, first);
@@ -359,23 +392,61 @@
       const full = more.map((n) => n > 0);
       list.forEach((e, i) => { if (lane[i] === limit - 1) each(e, (d) => { if (full[d]) hide[i] = true; }); });
       recount();
+      const put = [];
       list.forEach((e, i) => {
         if (hide[i]) return;
         const bar = isBar(e);
-        const text = el("span", "cal-event-title", e.title);
-        const n = bar ? eventEl("is-bar", e, text) : eventEl("is-line", e, el("span", "cal-event-time", timeText(e.start)), text);
+        const text = el("span", "cal-event-title");
+        if (!bar) text.append(el("span", "cal-event-time", timeText(e.start)), " ");
+        text.append(e.title);
+        const n = eventEl(bar ? "is-bar" : "is-line", e, text);
         if (bar && e.first < first) n.classList.add("is-from-before");
         if (bar && e.last >= first + days) n.classList.add("goes-on");
-        n.style.gridArea = `${row0 + lane[i]} / ${from(e) - first + 1} / auto / ${to(e) - first + 1}`;
+        const p = { n, a: from(e) - first, b: to(e) - first, at: lane[i], lines: 1 };
+        n.style.gridArea = `${row0 + p.at} / ${p.a + 1} / auto / ${p.b + 1}`;
         box.append(n);
+        put.push(p);
       });
       more.forEach((n, d) => {
         if (!n) return;
         const m = onTap(el("div", "cal-more", "+" + n + (size[0] / days > 90 ? " more" : "")), n + " more on " + longDay(first + d), () => show("day", first + d));
-        m.style.gridArea = `${row0 + limit - 1} / ${d + 1}`;
+        m.style.gridArea = grow ? `${row0 + grow - LINE_PX} / ${d + 1} / span ${LINE_PX}` : `${row0 + limit - 1} / ${d + 1}`;
         box.append(m);
       });
+      if (grow) growTitles(put, more.map((n) => grow - (n ? LINE_PX : 0)), row0);
       return Math.min(used, limit);
+    }
+
+    // Gives titles the lines they need, as long as everything on their days still fits. From here
+    // on, the rows of the box are pixels. room: how many each day has.
+    function growTitles(put, room, row0) {
+      const tall = (p) => p.lines * 16 + 5;
+      const need = put.map((p) => Math.round(p.n.firstChild.scrollHeight / 16));
+      const pack = () => {
+        const taken = room.map(() => []);
+        return put.map((p) => {
+          const mine = taken.slice(p.a, p.b).flat();
+          const at = [0, ...mine.map((t) => t[1])].sort((x, y) => x - y).find((y) => mine.every(([from, to]) => to <= y || from >= y + tall(p)));
+          for (let d = p.a; d < p.b; d++) {
+            if (at + tall(p) > room[d]) return -1;
+            taken[d].push([at, at + tall(p)]);
+          }
+          return at;
+        });
+      };
+      let best = pack();
+      put.forEach((p, i) => {
+        for (p.lines = need[i]; p.lines > 1; p.lines--) {
+          const at = pack();
+          if (!at.includes(-1)) { best = at; break; }
+        }
+      });
+      put.forEach((p, i) => {
+        p.n.style.gridRow = `${row0 + Math.max(0, best[i])} / span ${tall(p)}`;
+        p.n.style.height = tall(p) - 2 + "px";
+        p.n.firstChild.classList.toggle("is-one", p.lines < 2);
+        p.n.firstChild.style.webkitLineClamp = String(p.lines);
+      });
     }
 
     // ---------- month ----------
@@ -386,9 +457,10 @@
       const list = events(first, first + weeks * 7 - 1);
       const names = el("div", "cal-names");
       for (let d = 0; d < 7; d++) names.append(el("span", "", dayText(first + d, { weekday: size[0] < 480 ? "narrow" : "short" })));
-      const grid = el("div", "cal-month");
+      const grid = el("div", "cal-month" + (size[0] / 7 < 90 ? " is-narrow" : ""));
+      body.append(names, grid);
       const height = (space() - 24) / weeks;
-      const limit = Math.floor((height - 31) / 21);
+      const limit = Math.floor((height - 31) / LINE_PX);
       const small = size[0] / 7 < 58 || limit < 1;
       for (let w = 0; w < weeks; w++) {
         const row = el("div", "cal-week");
@@ -400,13 +472,12 @@
           if (small) cell.append(dots(list, day));
           row.append(onTap(cell, longDay(day), () => show("day", day)));
         }
-        if (!small) {
-          row.style.gridTemplateRows = `28px repeat(${limit}, 21px) minmax(0, 1fr)`;
-          rows(row, list, first + w * 7, 7, limit, 2);
-        }
         grid.append(row);
+        if (small) continue;
+        const free = Math.floor(height - 31);
+        row.style.gridTemplateRows = `28px repeat(${free}, 1px) minmax(0, 1fr)`;
+        rows(row, list, first + w * 7, 7, limit, 2, free);
       }
-      body.append(names, grid);
     }
 
     function dots(list, day) {
@@ -463,7 +534,8 @@
     }
 
     // ---------- day, 4 days, week ----------
-    function paintGrid(ms) {
+    // tail: room below the last hour, for a title that goes on there.
+    function paintGrid(ms, tail = 0) {
       const [a, b] = range(at());
       const days = b - a + 1;
       const list = events(a, b);
@@ -477,6 +549,9 @@
         names.append(days > 1 ? onTap(n, longDay(day), () => show("day", day)) : n);
       }
       const top = el("div", "cal-allday");
+      for (const n of [names, top]) { n.style.setProperty("--days", String(days)); n.style.setProperty("--gutter", gutter + "px"); }
+      if (days > 1) body.append(names);
+      body.append(top);
       const lines = rows(top, list.filter(long), a, days, touch ? 4 : 3, 1);
       top.hidden = !lines;
 
@@ -493,17 +568,18 @@
       }
       // The tab scrolls through the whole day. The screensaver fits the hours that matter.
       let [h0, h1] = [0, 24];
-      const room = space() - (days > 1 ? 50 : 0) - (lines ? lines * 23 + 8 : 0) - 6;
+      const room = space() - (days > 1 ? names.offsetHeight : 0) - top.offsetHeight - 2;
       if (!touch) {
         const seen = hasNow && nowHour >= 6 ? nowHour : 8; // before dawn, the line for now is left out
         h0 = Math.floor(Math.min(8, seen, ...spans.map((s) => s.from)));
         h1 = Math.ceil(Math.max(20, seen + 1, ...spans.map((s) => s.to)));
         h1 = Math.min(24, h1);
       }
-      const hour = touch ? Math.max(52, room / 24) : room / (h1 - h0);
+      const dayWidth = (size[0] - gutter) / days;
+      const hour = touch ? Math.max(dayWidth < 90 ? 76 : 56, room / 24) : (room - tail) / (h1 - h0);
       const scroll = el("div", "cal-scroll" + (touch ? "" : " is-still"));
       const grid = el("div", "cal-grid");
-      grid.style.height = hour * (h1 - h0) + "px";
+      grid.style.height = hour * (h1 - h0) + tail + "px";
       const every = hour < 13 ? 4 : hour < 24 ? 2 : 1;
       for (let h = h0; h < h1; h++) {
         if ((h - h0) % every) continue;
@@ -512,23 +588,24 @@
         if (h > h0) l.append(el("span", "", hourText(h)));
         grid.append(l);
       }
+      const blocks = [];
       for (let day = a; day <= b; day++) {
         const col = el("div", "cal-col" + (day === today() && days > 1 ? " is-today" : ""));
         const least = hour < 40 ? 14 : 20; // a very short event still has room for its name
         const items = spans.filter((s) => s.day === day).map((s) => ({ ...s, top: (s.from - h0) * hour, bottom: Math.max((s.to - h0) * hour, (s.from - h0) * hour + Math.min(least, hour / 2)) })).sort((x, y) => x.top - y.top || y.bottom - x.bottom);
-        for (const { item, lane, of } of C.columns(items)) {
-          const { e } = item;
-          const tall = Math.max(least, item.bottom - item.top);
+        const put = C.columns(items, (of) => dayWidth / of < 62, 20);
+        for (const p of put) {
+          const { e, top, bottom } = p.item;
+          const { room, clear, wide } = C.around(p, put, hour * (h1 - h0) + tail);
           const n = eventEl("is-block", e, el("span", "cal-event-title", e.title));
-          const extra = (tall >= 40) + (tall >= 72 && !!e.place);
-          if (extra) n.append(el("span", "cal-event-time", timesText(e)));
-          if (extra > 1) n.append(el("span", "cal-event-time", e.place));
-          n.firstChild.style.webkitLineClamp = String(Math.max(1, Math.min(3, Math.floor((tall - 7) / 16) - extra)));
+          const width = (dayWidth * wide) / p.of - p.depth * STEP_PX;
           n.classList.toggle("is-past", e.end <= ms);
-          n.classList.toggle("is-short", tall < 34);
-          n.classList.toggle("is-thin", (size[0] - gutter) / days / of < 46);
-          Object.assign(n.style, { top: item.top + "px", height: tall - 2 + "px", left: (lane / of) * 100 + "%", width: "calc(" + 100 / of + "% - 3px)" });
+          n.classList.toggle("is-narrow", width < 92);
+          n.classList.toggle("is-thin", width < 76);
+          n.classList.toggle("is-on-top", p.depth > 0);
+          Object.assign(n.style, { top: top + "px", left: `calc(${(p.lane / p.of) * 100}% + ${p.depth * STEP_PX}px)`, width: `calc(${(100 * wide) / p.of}% - ${3 + p.depth * STEP_PX}px)` });
           col.append(n);
+          blocks.push({ n, e, tall: Math.min(room, Math.max(least, bottom - top)), room, clear, last: top + room > hour * (h1 - h0) + tail - 1 });
         }
         if (day === today() && nowHour >= h0) {
           const line = el("div", "cal-now");
@@ -537,14 +614,57 @@
         }
         grid.append(col);
       }
-      for (const n of [names, top, grid]) { n.style.setProperty("--days", String(days)); n.style.setProperty("--gutter", gutter + "px"); }
+      grid.style.setProperty("--days", String(days));
+      grid.style.setProperty("--gutter", gutter + "px");
       // Before the day starts, the morning is of more use than the night.
       const morning = Math.min(9, ...spans.map((s) => s.from).filter((h) => h >= 6));
       const firstHour = hasNow && nowHour > morning ? nowHour : morning;
       scroll.dataset.start = String(Math.max(0, (firstHour - 1) * hour));
       scroll.append(grid);
-      if (days > 1) body.append(names);
-      body.append(top, scroll);
+      body.append(scroll);
+      const missing = fitTitles(blocks);
+      if (!missing || tail) return;
+      body.replaceChildren();
+      hits = [];
+      paintGrid(ms, Math.min(missing + 8, room / 4));
+    }
+
+    // A title that needs more room than the event has goes on below it, down to the next event.
+    // The time and place are only shown where the event itself has room for them.
+    // Gives how much is missing below the last hour.
+    function fitTitles(blocks) {
+      let missing = 0;
+      for (const b of blocks) {
+        b.more = [timesText(b.e), b.e.place].filter(Boolean).map((text) => el("span", "cal-event-time", text));
+        b.n.append(...b.more);
+      }
+      for (const b of blocks) {
+        b.title = b.n.firstChild.offsetHeight;
+        b.line = parseFloat(getComputedStyle(b.n).lineHeight) || 16;
+        b.heights = b.more.map((m) => m.offsetHeight);
+      }
+      for (const { n, more, tall, room, clear, last, title, line, heights } of blocks) {
+        const pad = 6;
+        const one = title < line * 1.5;
+        let left = Math.min(tall, clear) - pad - title;
+        let fits = true;
+        more.forEach((m, i) => {
+          fits = fits && heights[i] <= left;
+          left -= heights[i];
+          if (!fits) m.remove();
+        });
+        const height = one ? tall : Math.max(tall, Math.min(room, title + pad));
+        const lines = Math.floor((Math.min(height, clear) - pad + 1) / line);
+        n.classList.toggle("is-short", lines < 1 || (one && tall < 24));
+        n.classList.toggle("is-tiny", tall < 14);
+        n.classList.toggle("is-over", height > tall);
+        n.firstChild.classList.toggle("is-one", lines < 2);
+        n.firstChild.style.webkitLineClamp = String(Math.max(1, lines));
+        n.style.setProperty("--tall", tall - 2 + "px");
+        n.style.height = height - 2 + "px";
+        if (last && !one && clear === room) missing = Math.max(missing, title + pad - room);
+      }
+      return missing;
     }
 
     // ---------- agenda ----------
@@ -582,6 +702,12 @@
       }
       if (!list.length && first !== today()) box.append(el("div", "cal-note", "Nothing planned"));
       body.append(box);
+      // Long titles take more lines than counted above.
+      while (!touch && box.scrollHeight > body.clientHeight + 1 && box.querySelectorAll(".cal-event").length > 1) {
+        const items = box.lastChild.lastChild;
+        if (items.children.length > 1) items.lastChild.remove();
+        else box.lastChild.remove();
+      }
     }
 
     // What is left under the heading.

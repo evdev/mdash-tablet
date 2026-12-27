@@ -221,14 +221,17 @@ const calendarCore = (() => {
     return [at, ends.length];
   }
 
-  // Side by side where they overlap: [{ item, lane, of }], items in order of start.
-  function columns(items) {
+  // Side by side where they overlap: [{ item, lane, of, depth }], items in order of start.
+  // Where that is too narrow, a later one lies over the lower part of an earlier one instead,
+  // moved in by its depth, if it starts at least a step later so that both names can be read.
+  function columns(items, tooNarrow = () => false, step = 0) {
     const out = [];
     let group = [];
     let end = -Infinity;
     const close = () => {
       const [at, of] = lanes(group, (i) => i.top, (i) => i.bottom);
-      group.forEach((item, k) => out.push({ item, lane: at[k], of }));
+      const over = tooNarrow(of) && group.every((g, k) => !k || g.top - group[k - 1].top >= step);
+      group.forEach((item, k) => out.push(over ? { item, lane: 0, of: 1, depth: at[k] } : { item, lane: at[k], of, depth: 0 }));
       group = [];
       end = -Infinity;
     };
@@ -241,5 +244,17 @@ const calendarCore = (() => {
     return out;
   }
 
-  return { DAY_MS, dayOf, dateOf, weekday, monthDays, monthOf, wallMs, fromWall, open, lanes, columns };
+  // What is free around one of those: how many lanes wide it can be, its height down to the next
+  // event below it, or to the end, and the height that no later event lies over.
+  function around({ item, lane, of }, all, end) {
+    const meets = (o) => o.item.top < item.bottom && o.item.bottom > item.top;
+    let wide = 1;
+    while (lane + wide < of && !all.some((o) => o.lane === lane + wide && o.of === of && meets(o))) wide++;
+    const below = all.filter((o) => o.item !== item && o.item.top >= item.bottom && o.lane / o.of < (lane + wide) / of && (o.lane + 1) / o.of > lane / of);
+    const over = all.slice(all.findIndex((o) => o.item === item) + 1).filter((o) => o.of === 1 && meets(o));
+    const down = (list) => Math.min(end, ...list.map((o) => o.item.top)) - item.top;
+    return { wide, room: down(below), clear: down([...below, ...over]) };
+  }
+
+  return { DAY_MS, dayOf, dateOf, weekday, monthDays, monthOf, wallMs, fromWall, open, lanes, columns, around };
 })();

@@ -47,6 +47,13 @@ const midnight = list({ s: "20270110T220000", z: NY, e: "20270111T000000", t: "x
 check(midnight.first === midnight.last, "an event that ends at midnight is on one day");
 check(list({ s: "20270110T090000", z: "Not/AZone", d: "PT1H", t: "x" }, "2027-01-10", "2027-01-10").length === 1, "an unknown time zone counts as the hub's");
 
+const block = (top, bottom) => ({ top, bottom });
+const [under] = C.columns([block(0, 10), block(40, 60)]);
+check(C.around(under, C.columns([under.item, block(40, 60)]), 100).room === 40, "a title can go on down to the next event");
+const pair = C.columns([block(0, 60), block(30, 50)], () => true, 20);
+check(pair.every((p) => p.of === 1) && pair[1].depth === 1 && C.around(pair[0], pair, 100).clear === 30, "in a narrow day a later event lies on an earlier one, below its name");
+check(C.columns([block(0, 60), block(10, 50)], () => true, 20).every((p) => p.of === 2), "events that start together stay side by side");
+
 // ---------- in the browser ----------
 const PORT = Number(process.env.VERIFY_PORT || 5393);
 let chromium;
@@ -88,6 +95,20 @@ const sticksOut = (box) => box.locator(".cal").evaluate((cal) => {
   }).map((n) => n.className).slice(0, 3).join();
 });
 
+// Titles that are cut off although nothing is below them.
+const cutTitles = (box) => box.locator(".cal").evaluate((cal) => {
+  const blocks = [...cal.querySelectorAll(".cal-event.is-block")];
+  return blocks.filter((n) => {
+    const t = n.querySelector(".cal-event-title");
+    if (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1) return false;
+    const r = n.getBoundingClientRect();
+    return !blocks.some((o) => {
+      const b = o.getBoundingClientRect();
+      return o !== n && b.left < r.right && b.right > r.left && b.top > r.top && b.top < r.bottom + 20;
+    });
+  }).map((n) => n.innerText).join("; ");
+});
+
 async function tab() {
   const page = await open(1280, 800);
   await page.click("#quick-calendar");
@@ -98,6 +119,7 @@ async function tab() {
     await pane.locator(`.cal-views button:text-is("${v}")`).tap();
     const out = await sticksOut(pane);
     check(await checked(pane) === v && !out, `one tap shows ${v} ${out}`);
+    if (["Day", "4 days", "Week"].includes(v)) { const cut = await cutTitles(pane); check(!cut, `${v} shows whole titles where there is room ${cut}`); }
   }
   check(await pane.locator(".cal-agenda-day").first().evaluate((d) => d.classList.contains("is-today")), "the agenda starts today");
   await pane.locator('.cal-views button:text-is("Month")').tap();
@@ -162,13 +184,23 @@ async function saver() {
     });
     const out = await sticksOut(big);
     check(await checked(big) === v && cut <= 2 && !out, `one tap on the screensaver shows all of ${v} (${cut}) ${out}`);
+    if (["Day", "4 days", "Week"].includes(v)) { const less = await cutTitles(big); check(!less, `${v} on the screensaver shows whole titles where there is room ${less}`); }
   }
   check(await checked(other) === "Agenda", "the other calendar keeps its view");
   await big.locator('.cal-views button:text-is("Month")').tap();
   await big.locator(".cal-step").nth(1).tap();
   check(await page.locator(".saver.is-on").count() === 1, "none of these taps closes the screensaver");
-  const r = await big.locator(".cal-month").boundingBox();
-  await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+  const line = await big.locator(".cal-event").first().boundingBox();
+  await page.touchscreen.tap(line.x + line.width / 2, line.y + line.height + 3);
+  check((await big.locator(".cal-detail-title").innerText()).length > 0, "a tap on or just beside an event shows all of it");
+  await big.locator(".cal-detail").tap();
+  check(!(await big.locator(".cal-detail").count()) && await page.locator(".saver.is-on").count() === 1, "a tap on that closes it, and not the screensaver");
+  const spot = await big.locator(".cal").evaluate((cal) => {
+    const events = [...cal.querySelectorAll(".cal-event")].map((n) => n.getBoundingClientRect());
+    const m = cal.querySelector(".cal-month").getBoundingClientRect();
+    for (let y = m.top + 8; y < m.bottom; y += 10) for (let x = m.left + 8; x < m.right; x += 10) if (events.every((b) => x < b.left - 20 || x > b.right + 20 || y < b.top - 20 || y > b.bottom + 20)) return [x, y];
+  });
+  await page.touchscreen.tap(...spot);
   await page.waitForFunction(() => !document.querySelector(".saver"));
   check(true, "a tap on the rest of the calendar does");
   await start();
