@@ -900,6 +900,7 @@
 
   // ---------- wiring ----------
   let received = null;
+  function housePlace() { return place; }
 
   function applySaverConfig(c) {
     if (!c || !("saver" in c)) return;
@@ -954,5 +955,5 @@
     saved(body) { config = normalize(body); configSig = JSON.stringify(body); },
     touch() { lastTouch = Date.now(); },
   };
-  Object.assign(M, { applySaverConfig, saverKit });
+  Object.assign(M, { applySaverConfig, saverKit, housePlace });
 })();

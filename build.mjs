@@ -86,6 +86,7 @@ const FILE_MANAGER_ASSETS = [
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0c", name: "mdt-sw.js" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0d", name: "mdt-icon-192.b64" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0e", name: "mdt-icon-512.b64" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0f", name: "mdt-history.js" },
 ];
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -499,7 +500,7 @@ function assertPostCallTargets(chunks) {
     if (!new RegExp(`function ${name.replace(/\$/g, "\\$")}\\(`).test(all)) missing.add(name);
   }
   // The tablet scripts reach the dashboard through M.
-  for (const m of tabletSrc.matchAll(/\bM\??\.([\w$]+)/g)) {
+  for (const m of (tabletSrc + historySrc).matchAll(/\bM\??\.([\w$]+)/g)) {
     if (!new RegExp(`(?:function|let|const) ${m[1].replace(/\$/g, "\\$")}\\b`).test(chunks.join("\n"))) missing.add(m[1]);
   }
   if (missing.size) throw new Error(`Names that no script defines: ${[...missing].sort().join(", ")}`);
@@ -629,7 +630,10 @@ const { part1Out, partCoreOut, part2Out, part3Out, part4Out } = splitAppJs(join(
 const appPre = readFileSync(join(root, "src", "app-pre.js"), "utf8").trimEnd();
 const part1Merged = `${appPre}\n${part1Out}`;
 const tabletSrc = ["calendar-core.js", "cards.js", "tablet.js", "calendar.js", "saver.js", "saver-editor.js"].map((name) => readFileSync(join(root, "src", name), "utf8")).join("\n");
-assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out]);
+// Loaded at the first tap that opens a history. It brings its own styles, so that nothing of it is in the page before.
+const historySrc = readFileSync(join(root, "src", "history.js"), "utf8")
+  .replace('"__HISTORY_CSS__"', () => JSON.stringify(minifyCss("history.css", readFileSync(join(root, "src", "history.css"), "utf8")).trim()));
+assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out, historySrc]);
 
 const jsOutputs = [
   ["mdt-app.js", minifyJs("mdt-app.js", part1Merged)],
@@ -638,6 +642,7 @@ const jsOutputs = [
   ["mdt-app-post2.js", minifyJs("mdt-app-post2.js", part3Out)],
   ["mdt-app-post3.js", minifyJs("mdt-app-post3.js", part4Out)],
   ["mdt-tablet.js", minifyJs("mdt-tablet.js", tabletSrc)],
+  ["mdt-history.js", minifyJs("mdt-history.js", historySrc)],
 ];
 
 for (const [name, content] of jsOutputs) {

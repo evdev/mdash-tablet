@@ -2,10 +2,10 @@
 	"packageName": "mDash Tablet",
 	"minimumHEVersion": "2.3.0",
 	"author": "Ephrayim (evdev)",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"dateReleased": "2026-12-27",
 	"licenseFile": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/LICENSE",
-	"releaseNotes": "0.4.0: **Google Calendar:** Paste a calendar's secret address in the Hubitat app under **Google Calendar**, and it is connected. No Google developer account or sign-in. Up to eight calendars, each with its own color.; **Calendar tab:** Day, 4 days, week, month, year and agenda. One tap changes the view, and the tablet remembers it. Long titles are shown in full wherever there is room. Tap an event for its details.; **Screensaver:** A **Google Calendar** widget with the same views. A tap on a view or an arrow changes the calendar, a tap on an event shows all of it, and a tap anywhere else still closes the screensaver. There is a ready-made **Calendar** screen.\nmDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.",
+	"releaseNotes": "0.5.0: **What happened today:** Tap a door, garage door, lock or thermostat to see when it opened, unlocked, heated or cooled today and yesterday, for how long, and who unlocked it when the lock reports that. Thermostats show the temperature inside, how long they ran in each hour, and the temperature outside. On a small lock or thermostat card, hold it instead. A thermostat's controls have a button for it too.; The hub is asked for a history only when you tap, for that one device. The dashboard loads and refreshes as before.\nmDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.",
 	"documentationLink": "https://github.com/evdev/mdash-tablet#readme",
 	"communityLink": "https://community.hubitat.com/t/release-modern-dashboard-mdash-minimal-setup-pwa-with-built-in-scheduler-runs-entirely-on-your-hub/165028",
 	"gitHubUrl": "https://github.com/evdev/mdash-tablet",
@@ -99,6 +99,11 @@
 			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0e",
 			"name": "mdt-icon-512.b64",
 			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-512.b64"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0f",
+			"name": "mdt-history.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-history.js"
 		}
 	]
 }

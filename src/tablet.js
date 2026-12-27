@@ -842,12 +842,72 @@
     DATE_EL.textContent = p.date;
   }
 
+  // ---------- what a door, lock or thermostat did ----------
+  // One pair of listeners for the whole stage. The window itself is history.js, a file that is
+  // read at the first tap here, so the dashboard does not load or run any of it before.
+  const HISTORY_HOLD_MS = 550; // longer than the longest tap of a small card (TAP_MAX_MS)
+  let historyFile = null;
+
+  function loadHistory() {
+    historyFile ??= new Promise((resolve, reject) => {
+      const src = document.querySelector('meta[name="mdt-history"]')?.content || "app-history.js";
+      const script = ce("script");
+      script.src = /^(https?:)?\/\//.test(src) ? src : M.withToken(src);
+      const done = () => (M.showHistory ? resolve() : reject(new Error("mdt-history.js did not load")));
+      script.onload = done;
+      script.onerror = done;
+      document.head.appendChild(script);
+    }).catch((e) => { historyFile = null; throw e; });
+    return historyFile;
+  }
+
+  async function openHistory(kind, id) {
+    try {
+      await loadHistory();
+    } catch (e) {
+      console.error("mDash Tablet:", e.message);
+      M.flash("The history could not open. Try again, or update mDash Tablet on the hub", true);
+      return;
+    }
+    if (!layout.saver) M.showHistory(kind, Number(id));
+  }
+
+  function setupHistory() {
+    // A small lock or thermostat already does something at a tap, so there it takes a hold.
+    const cardAt = (e) => {
+      const card = e.target.closest?.("[data-history]");
+      return !card || busy() || e.target.closest("button, a, input, .card-cover, .quick-fav-tstat-controls") ? null : card;
+    };
+    const isSmall = (card) => card.matches(".fav-size-compact:not(.sensor-card)");
+    const open = (card) => { M.hapticTap(); openHistory(...card.dataset.history.split(":")); };
+    let timer = 0;
+    let from = null;
+    const cancel = () => { clearTimeout(timer); from = null; };
+    STAGE.addEventListener("click", (e) => {
+      const card = cardAt(e);
+      if (card && !isSmall(card)) open(card);
+    });
+    STAGE.addEventListener("pointerdown", (e) => {
+      cancel();
+      const card = e.button ? null : cardAt(e);
+      if (!card || !isSmall(card)) return;
+      from = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => { from = null; open(card); }, HISTORY_HOLD_MS);
+    }, { passive: true });
+    STAGE.addEventListener("pointermove", (e) => {
+      if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) cancel();
+    }, { passive: true });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) STAGE.addEventListener(type, cancel, { passive: true });
+    STAGE.addEventListener("contextmenu", (e) => { if (cardAt(e)) e.preventDefault(); });
+  }
+
   // ---------- wiring ----------
   buildDrawer();
   pane("rooms");
   setupDivider();
   setupHandle();
   setupRailHold();
+  setupHistory();
   HOUSE_BTN.addEventListener("click", () => { M.hapticTap(); layout.drawer ? closeDrawer() : openDrawer(); });
   BACKDROP.addEventListener("click", closeDrawer);
   document.addEventListener("keydown", (e) => {
@@ -866,6 +926,6 @@
 
   Object.assign(M, {
     viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomDevices, roomHasDevices, roomDeviceMatches,
-    closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer,
+    closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer, openHistory,
   });
 })();

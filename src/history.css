@@ -1,0 +1,111 @@
+/* Styles of history.js. The build puts them inside mdt-history.js, not in the page. */
+.hist-popup {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  background: rgba(0, 0, 0, .32); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+.hist-panel {
+  --rest: color-mix(in srgb, var(--text-faint) 55%, var(--panel-solid));
+  --night: color-mix(in srgb, var(--accent) 11%, var(--panel-2));
+  --day: color-mix(in srgb, var(--accent) 34%, var(--panel-2));
+  display: flex; flex-direction: column; gap: 22px; width: min(1040px, calc(100vw - 24px)); height: min(600px, calc(100dvh - 24px));
+  padding: 24px 28px; background: var(--panel-solid); color: var(--text);
+  border: 1px solid var(--stroke-2); border-radius: 26px; box-shadow: var(--shadow);
+}
+.is-on { --tone: var(--on); }
+.is-heat { --tone: #ff5c5c; }
+.is-cool { --tone: #5b9cff; }
+.is-fan { --tone: var(--text-faint); }
+.is-bad { --tone: var(--danger); }
+
+.hist-head { flex: none; display: flex; align-items: flex-start; gap: 16px; }
+.hist-head .tstat-close { width: 44px; height: 44px; }
+.hist-badge { flex: none; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; color: var(--tone, var(--text-dim)); background: color-mix(in srgb, var(--tone, var(--text-faint)) 18%, transparent); }
+.hist-badge svg { width: 34px; height: 34px; }
+.hist-badge.of-tstat svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hist-titles { flex: 1; min-width: 0; }
+.hist-name { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-name span { margin-left: 8px; color: var(--text-dim); font-weight: 400; }
+.hist-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-height: 38px; color: var(--text-dim); font-size: 16px; }
+.hist-hero b { color: var(--text); font-size: 32px; font-weight: 800; line-height: 38px; letter-spacing: -.02em; }
+
+.hist-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 32px; }
+.hist-note { color: var(--text-dim); font-size: 14px; }
+.hist-body > .hist-note { grid-column: 1 / -1; }
+.hist-body > .ghost-btn { justify-self: start; align-self: start; min-height: 44px; }
+.hist-graph { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hist-axis { flex: none; position: relative; height: 18px; margin-top: 8px; color: var(--text-dim); font-size: 13px; }
+.hist-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.hist-axis span:first-child { transform: none; }
+.hist-axis span:last-child { transform: translateX(-100%); }
+.hist-tip {
+  position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 1px; padding: 8px 14px 10px; transform: translate(-50%, calc(-100% - 12px));
+  border-radius: 12px; background: var(--text); color: var(--panel-solid); font-size: 14px; white-space: nowrap; pointer-events: none;
+}
+.hist-tip[hidden], .hist-point[hidden], .hist-cross[hidden] { display: none; }
+.hist-tip b { font-size: 16px; }
+.hist-tip::after { content: ""; position: absolute; left: var(--at); top: 100%; margin: -5px 0 0 -6px; width: 12px; height: 12px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+
+/* doors and locks */
+.hist-days { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hist-day { flex: 1 1 0; min-height: 0; max-height: 230px; display: flex; flex-direction: column; cursor: pointer; }
+.hist-day + .hist-day { margin-top: 20px; }
+.hist-day-head { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 16px; }
+.hist-day-head span { color: var(--text-dim); font-size: 15px; }
+.hist-names { flex: none; position: relative; height: 24px; margin-top: 4px; }
+.hist-names span { position: absolute; bottom: 4px; transform: translateX(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.hist-ribbon { flex: 1; min-height: 32px; position: relative; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--stroke); }
+.hist-known { position: absolute; inset: 0 auto 0 0; border-radius: 14px; background: var(--day); overflow: hidden; }
+.hist-ribbon[style] .hist-known { background: var(--sky) 0 0 / var(--full) 100% no-repeat; }
+.hist-hour { position: absolute; bottom: 0; width: 1px; height: 8px; background: var(--text-faint); opacity: .7; }
+.hist-piece { position: absolute; top: 5px; bottom: 5px; border-radius: 5px; background: var(--tone); box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 45%, transparent); transition: opacity .15s var(--ease); }
+.has-pick .hist-piece:not(.is-picked) { opacity: .4; }
+/* The sign over the picked one says it better. */
+.has-pick .hist-names { opacity: .35; }
+.hist-now { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--panel-solid); }
+
+/* thermostats */
+.hist-title { position: absolute; left: 0; right: -40px; display: flex; gap: 24px; overflow: hidden; color: var(--text-dim); font-size: 15px; line-height: 20px; white-space: nowrap; }
+.hist-title b { color: var(--text); font-size: 16px; }
+.hist-ran::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 4px; background: var(--tone); }
+.hist-plot { flex: 1; min-height: 0; position: relative; margin: 0 40px 0 0; --air: #26a688; touch-action: pan-y; cursor: crosshair; }
+.hist-plot + .hist-axis { margin-right: 40px; }
+.hist-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.hist-plot path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.hist-plot .hist-line { stroke: var(--tone, var(--text)); stroke-width: 3; }
+.hist-plot g .hist-area { fill: color-mix(in srgb, var(--tone) 32%, transparent); }
+.hist-hours { fill: var(--tone); }
+.hist-plot .hist-air { stroke: var(--air); stroke-width: 3; }
+.hist-plot .hist-air.is-later { stroke-width: 2; stroke-dasharray: 2 6; }
+.hist-plot .hist-air-area { fill: color-mix(in srgb, var(--air) 16%, transparent); }
+.hist-plot .hist-target { stroke: var(--text-dim); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linecap: butt; }
+.hist-word { position: absolute; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--panel-solid) 72%, transparent); color: var(--text-dim); font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; }
+.hist-word.is-strong { background: none; color: var(--text); font-size: 14px; font-weight: 700; }
+.hist-cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text-dim); pointer-events: none; }
+.hist-point { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--panel-solid); pointer-events: none; }
+.hist-point.is-air { background: var(--air); }
+.hist-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--stroke); }
+.hist-grid span { position: absolute; left: calc(100% + 8px); top: -9px; white-space: nowrap; color: var(--text-dim); font-size: 13px; line-height: 18px; }
+
+/* the list */
+.hist-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.hist-list { position: relative; flex: 1; min-height: 0; margin: 0 -10px; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.hist-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 15px; }
+.hist-list li[data-at] { cursor: pointer; }
+.hist-list li.is-picked { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.hist-list .hist-list-day { position: sticky; top: 0; z-index: 1; align-items: flex-start; min-height: 32px; border-radius: 0; background: var(--panel-solid); font-weight: 700; }
+.hist-list li + .hist-list-day { min-height: 46px; padding-top: 14px; }
+.hist-list .hist-none { color: var(--text-dim); }
+.hist-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--rest); }
+.hist-dot[class*="is-"] { background: var(--tone); }
+.hist-time { flex: none; width: 68px; color: var(--text-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+.hist-what { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.hist-what span { color: var(--text-dim); font-weight: 400; }
+.hist-for { flex: none; color: var(--text-dim); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .hist-panel { height: min(900px, calc(100dvh - 24px)); padding: 20px; }
+  .hist-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 11fr) minmax(0, 9fr); gap: 20px; }
+}
+@media (max-height: 620px) {
+  .hist-panel { gap: 14px; padding: 16px 24px; }
+}

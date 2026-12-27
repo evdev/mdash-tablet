@@ -3142,6 +3142,7 @@
     updateCentralTstatTargetButton();
     const favBtn = tstatPopup?._favBtn;
     if (!favBtn || !tstatSession?.ids?.length) return;
+    tstatPopup._historyBtn.hidden = tstatSession.ids.length !== 1;
     if (tstatSession.ids.length !== 1 || !isFavoriteableDeviceId(tstatSession.ids[0])) {
       favBtn.hidden = true;
       return;
@@ -3201,7 +3202,19 @@
     leading.appendChild(title);
     leading.appendChild(targetBtn);
     leading.appendChild(favBtn);
-    head.appendChild(leading); head.appendChild(closeBtn);
+    const historyBtn = ce("button", "tstat-close tstat-history");
+    historyBtn.type = "button";
+    historyBtn.setAttribute("aria-label", "What happened today");
+    historyBtn.innerHTML = HISTORY_SVG;
+    historyBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = tstatSession?.ids?.length === 1 ? tstatSession.ids[0] : null;
+      if (id == null) return;
+      hapticTap();
+      closeTstatPopup();
+      postCall("openHistory", "tstat", id);
+    });
+    head.appendChild(leading); head.appendChild(historyBtn); head.appendChild(closeBtn);
 
     const dialWrap = ce("div", "tstat-dial-wrap");
     const svg = svgEl("svg", { viewBox: `0 0 ${TSTAT_DIAL_SIZE} ${TSTAT_DIAL_SIZE}`, class: "tstat-dial" });
@@ -3400,6 +3413,7 @@
     tstatPopup._title = title;
     tstatPopup._targetBtn = targetBtn;
     tstatPopup._favBtn = favBtn;
+    tstatPopup._historyBtn = historyBtn;
     tstatPopup._svg = svg;
     tstatPopup._heatArc = heatArc;
     tstatPopup._coolArc = coolArc;
@@ -10008,6 +10022,7 @@
   function makeGarageRow(door, context) {
     const row = ce("div", "quick-lock-row" + (context === "room" ? " in-room" : ""));
     row.dataset.name = String(door.n || "").toLowerCase();
+    row.dataset.history = "garage:" + door.i;
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "quick-lock-info");
     const name = ce("span", "quick-fav-name");
@@ -10111,6 +10126,7 @@
     const inRoom = context === "room";
     const row = ce("div", "quick-lock-row" + (inRoom ? " in-room" : ""));
     row.dataset.name = String(lock.n || "").toLowerCase();
+    row.dataset.history = "lock:" + lock.i;
     const head = ce("div", "quick-fav-row-head");
     const info = ce("div", "quick-lock-info");
     const name = ce("span", "quick-fav-name");
@@ -12450,6 +12466,7 @@
     const card = ce("div", "quick-fav-card quick-fav-tstat " + tstatCardModeClass(t));
     card.dataset.name = String(t.n || "").toLowerCase();
     card.dataset.tstatId = String(t.i);
+    card.dataset.history = "tstat:" + t.i;
     syncFavoriteTstatCompactState(card, t);
 
     const temps = favoriteTstatTemps(t);
@@ -13573,6 +13590,7 @@
   // Panels that float over the stage belong to the tile that opened them.
   function closeFloatingPanels() {
     cancelAllSlideGestures();
+    postCall("closeHistory");
     if (colorSession) closeColorPopup(true);
     if (tstatSession) closeTstatPopup();
     if (musicMasterPopup?.classList.contains("open")) closeMusicMasterPopup();
@@ -16598,6 +16616,7 @@
     card.style.setProperty("--sensor-accent", meta.accent);
     card.dataset.id = dev.i;
     card.dataset.name = String(dev.n || "").toLowerCase();
+    if (dev.t === "contact") card.dataset.history = "contact:" + dev.i;
     const top = ce("div", "sensor-card-top");
     const icon = ce("span", "sensor-card-icon");
     icon.innerHTML = meta.svg;
