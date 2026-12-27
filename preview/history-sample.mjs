@@ -23,11 +23,12 @@ export function sampleHistory(state, kind, id, now = Date.now()) {
       const [runs, setpoint] = String(dev.tm) === "cool" ? ["cooling", "coolingSetpoint"] : ["heating", "heatingSetpoint"];
       const warm = runs === "heating" ? 1 : -1;
       for (let m = 0; m < 1440; m += 5) {
-        const on = m % 170 < 45;
-        const base = Number(dev.temp) + warm * (m > 380 && m < 1320 ? 0 : -2);
-        temps.push([start + m * MINUTE, Math.round((base + warm * (on ? (m % 170) / 25 : 1.8 - (m % 170 - 45) / 70)) * 10) / 10]);
-        if (m % 170 === 0) events.push([start + m * MINUTE, spec.state, runs]);
-        if (m % 170 === 45) events.push([start + m * MINUTE, spec.state, "idle"]);
+        const at = ((start - yesterday) / MINUTE + m) % 170; // where it is between two starts
+        const on = at < 45;
+        const base = Number(dev.temp) - warm * 2 * (1 - Math.max(0, Math.min(1, (m - 380) / 70, (1440 - m) / 120)));
+        temps.push([start + m * MINUTE, Math.round((base + warm * (on ? at / 25 : 1.8 - (at - 45) / 70)) * 10) / 10]);
+        if (at === 0) events.push([start + m * MINUTE, spec.state, runs]);
+        if (at === 45) events.push([start + m * MINUTE, spec.state, "idle"]);
       }
       events.push([start + 381 * MINUTE, setpoint, String(warm > 0 ? dev.hsp : dev.csp)]);
       events.push([start + 1321 * MINUTE, setpoint, String((warm > 0 ? dev.hsp : dev.csp) - warm * 3)]);

@@ -112,11 +112,11 @@ async function smallCards() {
   const tstat = page.locator(".room-view .quick-fav-tstat.fav-size-compact");
   await press(page, tstat, 60);
   await page.click(".tstat-popup.open .tstat-history");
-  await page.waitForSelector(".hist-temps path");
+  await page.waitForSelector(".hist-line");
   check(!(await page.locator(".tstat-popup.open").count()), "a tap on a small thermostat opens its controls, which lead to the history");
   await shut(page);
   await press(page, tstat, 800);
-  await page.waitForSelector(".hist-temps path");
+  await page.waitForSelector(".hist-line");
   check(!(await page.locator(".tstat-popup.open").count()), "and a hold opens it directly");
   await shut(page);
   check(!page.errors.length, "no page errors on small cards: " + page.errors.join("; "));
@@ -144,8 +144,13 @@ async function words() {
   await page.waitForSelector(".hist-total");
   check(await page.locator(".hist-total").innerText() === "Unlocked once, 1 h 12 min in all", "the total counts the time since midnight: " + await page.locator(".hist-total").innerText());
   check((await lines()).join(" / ") === "8:12 AM|Locked from an app or automation / 8:00 AM|Unlocked by Dana|12 min / 1:00 AM|Locked", "the list is newest first, says who, and skips repeats: " + (await lines()).join(" / "));
-  const width = await page.locator(".hist-run").first().evaluate((r) => [r.style.left, r.style.width].map(parseFloat));
-  check(Math.abs(width[0]) < 0.01 && Math.abs(width[1] - 100 / 24) < 0.01, "a door left unlocked overnight is drawn from midnight");
+  const night = await page.evaluate(() => { const [b, t] = [".hist-bar", ".hist-plot"].map((q) => document.querySelector(q).getBoundingClientRect()); return [b.left - t.left, b.width / t.width]; });
+  check(Math.abs(night[0]) < 1 && Math.abs(night[1] - 1 / 18) < 0.005, "a door left unlocked overnight is drawn from midnight, and today ends at the next mark: " + night);
+  await page.locator(".hist-bar").nth(1).click();
+  check(await page.locator(".hist-read").innerText().then((t) => t.replace(/\s+/g, " ")) === "8:00 AM – 8:12 AM 12 min, by Dana", "a tap on a bar reads it: " + await page.locator(".hist-read").innerText());
+  check((await page.locator(".hist-list li.is-picked").innerText()).startsWith("8:00 AM"), "and marks its row");
+  await page.locator(".hist-list li").last().click();
+  check(await page.locator(".hist-bar").first().evaluate((b) => b.classList.contains("is-picked")), "a tap on a row marks its bar");
   await page.click('.hist-days button:text-is("Yesterday")');
   check((await lines()).join() === "10:00 PM|Unlocked by Sam|3 h", "yesterday is one tap away: " + (await lines()).join());
   await shut(page);
@@ -153,7 +158,14 @@ async function words() {
   answer = { ...frame, state: "lock", current: "locked", events: [] };
   await lock.click();
   await page.waitForSelector(".hist-total");
-  check((await page.locator(".hist-body").innerText()).includes("Nothing happened yet today") && !(await page.locator(".hist-run").count()), "a quiet day says so");
+  check((await page.locator(".hist-body").innerText()).includes("Nothing happened yet today") && !(await page.locator(".hist-bar").count()), "a quiet day says so");
+  await shut(page);
+
+  answer = { ...frame, state: "lock", current: "locked", events: [600, 603, 606].flatMap((m) => [[at(0, m), "lock", "unlocked"], [at(0, m + 1), "lock", "locked"]]) };
+  await lock.click();
+  await page.waitForSelector(".hist-bar");
+  await page.locator(".hist-bar").first().click();
+  check(await page.locator(".hist-bar").count() === 1 && (await page.locator(".hist-read").innerText()).includes("3 times, 3 min"), "openings too close to draw apart share a bar that counts them");
   await shut(page);
 
   answer = { ...frame, from: at(2), state: "thermostatOperatingState", current: "heating", temps: [[at(2), 66], [at(6), 65.5], [at(9), 70]], events: [
@@ -166,9 +178,9 @@ async function words() {
   check((await lines()).join(" / ") === "3:30 PM|Heating|30 min so far / 12:00 PM|Mode set to auto / 6:02 AM|Heating|2 h 58 min / 6:01 AM|Heat set to 70°", "setpoint steps are one change: " + (await lines()).join(" / "));
   check((await page.locator(".hist-body").innerText()).includes("only the time from 2:00 AM"), "a history cut short says where it starts");
   const plot = await page.locator(".hist-plot").boundingBox();
-  await page.mouse.move(plot.x + plot.width * (7 / 24), plot.y + 40);
+  await page.mouse.move(plot.x + plot.width * (7 / 18), plot.y + 40);
   const read = await page.locator(".hist-read").textContent();
-  check(/^65.5° · Heating at (6:5\d|7:0\d) AM$/.test(read), "pointing at the day reads that moment: " + read);
+  check(/^65.5°Heating · target 70° · (6:5\d|7:0\d) AM$/.test(read), "pointing at the day reads that moment: " + read);
   await page.click('.hist-days button:text-is("Yesterday")');
   check((await page.locator(".hist-body").innerText()).includes("no longer has this day"), "a day that was not read says so");
   check(!page.errors.length, "no page errors in the window: " + page.errors.join("; "));
