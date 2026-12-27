@@ -60,6 +60,7 @@ class RegHub {
     static def body = null
     static Map params = [:]
     static Map rendered = null
+    static Map sun = null
     static RegLocation location = new RegLocation()
     static void reset() {
         state = [:]; settings = [:]; jobs = []; web = null; requests = []; asked = []; body = null; rendered = null; params = [:]
@@ -88,7 +89,7 @@ abstract class RegScript extends Script {
     def unschedule(Object... a) { RegHub.jobs = [] }
     def subscribe(Object... a) {}
     def unsubscribe(Object... a) {}
-    def getSunriseAndSunset(Map m) { [sunrise: null, sunset: null] }
+    def getSunriseAndSunset(Map m) { RegHub.sun ?: [sunrise: null, sunset: null] }
     def reach(String verb, Map m, Closure c) {
         RegHub.requests << [verb: verb] + m
         def answer = RegHub.web(m, verb)
@@ -479,6 +480,10 @@ RegHub.settings.thermostats = [hall]
 front.events = [event("2026-12-25 09:00", "lock", "unlocked"), event("2026-12-26 22:00", "lock", "locked", 'Front "Door" was locked'), event("2026-12-27 08:00", "battery", 90),
     event("2026-12-27 08:05", "lock", "unlocked", "Front Door was unlocked by Dana")]
 def was = historyOf(kind: "lock", id: "7")
+check(was.containsKey("rise") && was.rise == null && was.set == null, "a hub without a location sends no sunrise")
+RegHub.sun = [sunrise: new Date(ms("2026-12-27 07:20")), sunset: new Date(ms("2026-12-27 16:35"))]
+was = historyOf(kind: "lock", id: "7")
+check(was.rise == ms("2026-12-27 07:20") && was.set == ms("2026-12-27 16:35"), "the day's sunrise and sunset go with it")
 check(was.yesterday == ms("2026-12-26 00:00") && was.today == ms("2026-12-27 00:00") && was.tomorrow == ms("2026-12-28 00:00") && was.from == was.yesterday, "the days start at midnight on the hub")
 check(was.events == [[ms("2026-12-26 22:00"), "lock", "locked", 'Front "Door" was locked'], [ms("2026-12-27 08:05"), "lock", "unlocked", "Front Door was unlocked by Dana"]] && was.current == "locked", "a lock sends its changes since yesterday, oldest first: " + was.events)
 check(front.asked == [from: was.yesterday, max: 200] && !front.calls, "one bounded read, and no command")

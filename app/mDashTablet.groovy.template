@@ -7257,6 +7257,10 @@ def historyGet() {
     def out = new StringBuilder()
     out << '{"ok":true,"now":' << started << ',"tz":' << jsonStr(hubTimeZoneId())
     out << ',"yesterday":' << yesterday << ',"today":' << today << ',"tomorrow":' << tomorrow << ',"from":' << from
+    // For day and night in the graph.
+    def sun = null
+    try { sun = getSunriseAndSunset([:]) } catch (e) { sun = null }
+    out << ',"rise":' << (sun?.sunrise?.time ?: "null") << ',"set":' << (sun?.sunset?.time ?: "null")
     out << ',"state":' << jsonStr(spec.state) << ',"current":' << jsonStr(safeCurrent(dev, spec.state))
     out << ',"events":[' << events.join(",") << '],"temps":[' << temps.join(",") << ']'
     out << ',"took":' << (now() - started) << '}'

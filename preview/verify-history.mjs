@@ -56,7 +56,7 @@ async function taps() {
   check(!count(page, "/app-history.js") && !count(page, "/history"), "the dashboard loads and refreshes without the history");
   const row = (name) => page.locator('.pane[data-view="locks"] .quick-lock-row', { hasText: name }).first();
   await row("Front Door").locator(".quick-fav-name").click();
-  await page.waitForSelector(".hist-total");
+  await page.waitForSelector(".hist-day");
   check(count(page, "/app-history.js") === 1 && count(page, "/history") === 1, "a tap on a lock reads its history once");
   check((await popup(page).innerText()).includes("Front Door"), "and names the lock");
   await page.waitForTimeout(3000);
@@ -64,8 +64,8 @@ async function taps() {
   await page.mouse.click(20, 20);
   check(!(await popup(page).count()), "a tap outside closes it");
   await row("Main Garage").locator(".quick-fav-name").click();
-  await page.waitForSelector(".hist-total");
-  check(count(page, "/app-history.js") === 1 && /^(Opened|Not opened)/.test(await page.locator(".hist-total").innerText()), "a garage door has one too, and the file is read once");
+  await page.waitForSelector(".hist-day");
+  check(count(page, "/app-history.js") === 1 && /^(Once|Twice|\d+ times|Open|Not opened)/.test(await page.locator(".hist-day-head span").first().innerText()), "a garage door has one too, and the file is read once");
   await page.keyboard.press("Escape");
   check(!(await popup(page).count()), "Escape closes it");
   const sent = page.asked.filter((p) => p.startsWith("/cmd")).length;
@@ -73,14 +73,14 @@ async function taps() {
   await page.waitForTimeout(300);
   check(page.asked.filter((p) => p.startsWith("/cmd")).length === sent + 1 && !(await popup(page).count()), "the buttons on a card still only do their own job");
   await page.locator('.sensor-card--contact .sensor-card-name').first().click();
-  await page.waitForSelector(".hist-total");
+  await page.waitForSelector(".hist-day");
   check(true, "a door sensor opens its history");
   await shut(page);
   await page.locator('.sensor-card--motion .sensor-card-name').first().click();
   await page.waitForTimeout(200);
   check(!(await popup(page).count()), "other sensors do not");
   await page.locator(".sensor-card--contact .sensor-card-name").first().click();
-  await page.waitForSelector(".hist-total");
+  await page.waitForSelector(".hist-day");
   await page.evaluate(() => __MLD.closeFloatingPanels());
   check(!(await popup(page).count()), "it closes with the other windows when the screensaver starts");
   check(!page.errors.length, "no page errors: " + page.errors.join("; "));
@@ -100,7 +100,7 @@ async function smallCards() {
   const cmds = () => page.asked.filter((p) => p.startsWith("/cmd")).length;
   const lock = page.locator(".room-view .quick-lock-row.fav-size-compact");
   await press(page, lock, 800);
-  await page.waitForSelector(".hist-total");
+  await page.waitForSelector(".hist-day");
   check(cmds() === 0, "holding a small lock opens its history and does not unlock it");
   await shut(page);
   await press(page, lock, 60);
@@ -131,7 +131,7 @@ async function words() {
   let answer = null;
   const page = await open({ left: "locks", right: "thermostats" }, (page) => page.route(/\/history\?/, (r) => (answer ? r.fulfill({ json: answer }) : r.fulfill({ status: 500, json: { ok: false } }))));
   const lock = page.locator('.pane[data-view="locks"] .quick-lock-row', { hasText: "Front Door" }).first().locator(".quick-fav-name");
-  const lines = () => page.locator(".hist-list li").evaluateAll((l) => l.map((x) => [...x.children].map((c) => c.textContent).filter(Boolean).join("|")));
+  const lines = () => page.locator(".hist-list li").evaluateAll((l) => l.filter((x) => x.dataset.at).map((x) => [...x.children].map((c) => c.textContent).filter(Boolean).join("|")));
 
   await lock.click();
   await page.waitForSelector(".hist-body .ghost-btn");
@@ -141,31 +141,42 @@ async function words() {
     [at(8), "lock", "unlocked", "Front Door was unlocked by Dana [physical]"], [at(8, 1), "lock", "unlocked"], [at(8, 12), "lock", "locked", "Front Door was locked [digital]"],
   ] };
   await page.click(".hist-body .ghost-btn");
-  await page.waitForSelector(".hist-total");
-  check(await page.locator(".hist-total").innerText() === "Unlocked once, 1 h 12 min in all", "the total counts the time since midnight: " + await page.locator(".hist-total").innerText());
-  check((await lines()).join(" / ") === "8:12 AM|Locked from an app or automation / 8:00 AM|Unlocked by Dana|12 min / 1:00 AM|Locked", "the list is newest first, says who, and skips repeats: " + (await lines()).join(" / "));
-  const night = await page.evaluate(() => { const [b, t] = [".hist-bar", ".hist-plot"].map((q) => document.querySelector(q).getBoundingClientRect()); return [b.left - t.left, b.width / t.width]; });
-  check(Math.abs(night[0]) < 1 && Math.abs(night[1] - 1 / 18) < 0.005, "a door left unlocked overnight is drawn from midnight, and today ends at the next mark: " + night);
-  await page.locator(".hist-bar").nth(1).click();
-  check(await page.locator(".hist-read").innerText().then((t) => t.replace(/\s+/g, " ")) === "8:00 AM – 8:12 AM 12 min, by Dana", "a tap on a bar reads it: " + await page.locator(".hist-read").innerText());
+  await page.waitForSelector(".hist-day");
+  const heads = () => page.locator(".hist-day-head span").allInnerTexts();
+  const flat = async (sel) => (await page.locator(sel).evaluate((n) => [...n.children].map((c) => c.textContent).join("|")));
+  const boxes = (q) => page.locator(q).evaluateAll((l) => l.map((n) => { const [b, r] = [n, n.closest(".hist-ribbon")].map((e) => e.getBoundingClientRect()); return [(b.left - r.left) / r.width, b.width / r.width]; }));
+  check(await flat(".hist-hero") === "Locked|for 7 h 48 min, last unlocked by Dana", "the top says how it is now, for how long, and who was last: " + await flat(".hist-hero"));
+  check((await heads()).join(" / ") === "Once, 1 h 12 min in all / Once, 2 h in all", "each day adds up its own time: " + (await heads()).join(" / "));
+  check((await lines()).join(" / ") === "8:12 AM|Locked from an app or automation / 8:00 AM|Unlocked by Dana|12 min / 1:00 AM|Locked / 10:00 PM|Unlocked by Sam|3 h", "the list is newest first, says who, and skips repeats: " + (await lines()).join(" / "));
+  const [night, , late] = await boxes(".hist-piece");
+  check(Math.abs(night[0]) < 0.003 && Math.abs(night[1] - 1 / 24) < 0.005 && Math.abs(late[0] - 22 / 24) < 0.005, "a door left unlocked overnight runs to the end of one day and from the start of the next: " + [night, late]);
+  check(Math.abs((await boxes(".hist-known"))[0][1] - 16 / 24) < 0.005, "today is filled up to now");
+  await page.locator(".hist-piece").nth(1).click();
+  check(await flat(".hist-tip") === "8:00 AM – 8:12 AM|12 min, by Dana", "a tap on an opening reads it: " + await flat(".hist-tip"));
   check((await page.locator(".hist-list li.is-picked").innerText()).startsWith("8:00 AM"), "and marks its row");
+  await page.locator(".hist-piece").nth(1).click();
+  check(!(await page.locator(".hist-tip").isVisible()) && !(await page.locator(".is-picked").count()), "a second tap lets go of it");
   await page.locator(".hist-list li").last().click();
-  check(await page.locator(".hist-bar").first().evaluate((b) => b.classList.contains("is-picked")), "a tap on a row marks its bar");
-  await page.click('.hist-days button:text-is("Yesterday")');
-  check((await lines()).join() === "10:00 PM|Unlocked by Sam|3 h", "yesterday is one tap away: " + (await lines()).join());
+  check(await page.locator(".hist-piece").nth(2).evaluate((b) => b.classList.contains("is-picked")), "a tap on a row marks its place");
   await shut(page);
 
   answer = { ...frame, state: "lock", current: "locked", events: [] };
   await lock.click();
-  await page.waitForSelector(".hist-total");
-  check((await page.locator(".hist-body").innerText()).includes("Nothing happened yet today") && !(await page.locator(".hist-bar").count()), "a quiet day says so");
+  await page.waitForSelector(".hist-day");
+  check((await page.locator(".hist-side").innerText()).includes("Nothing happened yet") && !(await page.locator(".hist-piece").count()), "a quiet day says so");
   await shut(page);
 
-  answer = { ...frame, state: "lock", current: "locked", events: [600, 603, 606].flatMap((m) => [[at(0, m), "lock", "unlocked"], [at(0, m + 1), "lock", "locked"]]) };
+  answer = { ...frame, rise: at(7, 20), set: at(16, 35), state: "lock", current: "locked", events: [600, 603, 606].flatMap((m) => [[at(0, m), "lock", "unlocked"], [at(0, m + 1), "lock", "locked"]]) };
   await lock.click();
-  await page.waitForSelector(".hist-bar");
-  await page.locator(".hist-bar").first().click();
-  check(await page.locator(".hist-bar").count() === 1 && (await page.locator(".hist-read").innerText()).includes("3 times, 3 min"), "openings too close to draw apart share a bar that counts them");
+  await page.waitForSelector(".hist-piece");
+  await page.locator(".hist-piece").first().click();
+  check(await page.locator(".hist-piece").count() === 1 && (await flat(".hist-tip")).includes("3 times, 3 min"), "openings too close to draw apart share a piece that counts them");
+  const sky = await page.locator(".hist-known").evaluateAll((l) => l.map((n) => [parseFloat(getComputedStyle(n).backgroundSize), n.closest(".hist-ribbon").clientWidth, getComputedStyle(n).backgroundImage.includes("gradient")]));
+  check(sky.length === 2 && sky.every(([a, b, c]) => c && Math.abs(a - b) <= 1), "night and day are drawn over the whole clock, also for a day that is not over: " + sky);
+  await page.setViewportSize({ width: 800, height: 1100 });
+  await page.waitForFunction(() => { const [g, s] = [".hist-graph", ".hist-side"].map((q) => document.querySelector(q).getBoundingClientRect()); return s.top >= g.bottom; });
+  check(await page.locator(".hist-panel").evaluate((n) => n.scrollWidth <= n.clientWidth), "an upright tablet gets the list under the graph");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await shut(page);
 
   answer = { ...frame, from: at(2), state: "thermostatOperatingState", current: "heating", temps: [[at(2), 66], [at(6), 65.5], [at(9), 70]], events: [
@@ -173,16 +184,16 @@ async function words() {
     [at(12), "thermostatMode", "auto"], [at(15, 30), "thermostatOperatingState", "heating"],
   ] };
   await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
-  await page.waitForSelector(".hist-total");
-  check(await page.locator(".hist-total").innerText() === "Heating for 3 h 28 min, 65.5° to 70°", "a thermostat adds up its heating: " + await page.locator(".hist-total").innerText());
-  check((await lines()).join(" / ") === "3:30 PM|Heating|30 min so far / 12:00 PM|Mode set to auto / 6:02 AM|Heating|2 h 58 min / 6:01 AM|Heat set to 70°", "setpoint steps are one change: " + (await lines()).join(" / "));
-  check((await page.locator(".hist-body").innerText()).includes("only the time from 2:00 AM"), "a history cut short says where it starts");
+  await page.waitForSelector(".hist-line");
+  check((await page.locator(".hist-key").innerText()).replace(/\s+/g, " ").startsWith("Heating 3 h 28 min"), "a thermostat adds up its heating: " + await page.locator(".hist-key").innerText());
+  check((await page.locator(".hist-word").allInnerTexts()).sort().join() === "65.5°,70°,Target 70°", "the graph names its high, its low and its target: " + await page.locator(".hist-word").allInnerTexts());
+  check((await lines()).slice(0, 4).join(" / ") === "3:30 PM|Heating|30 min so far / 12:00 PM|Mode set to auto / 6:02 AM|Heating|2 h 58 min / 6:01 AM|Heat set to 70°", "setpoint steps are one change: " + (await lines()).join(" / "));
+  check((await page.locator(".hist-side").innerText()).includes("only the time from 2:00 AM"), "a history cut short says where it starts");
   const plot = await page.locator(".hist-plot").boundingBox();
-  await page.mouse.move(plot.x + plot.width * (7 / 18), plot.y + 40);
-  const read = await page.locator(".hist-read").textContent();
-  check(/^65.5°Heating · target 70° · (6:5\d|7:0\d) AM$/.test(read), "pointing at the day reads that moment: " + read);
-  await page.click('.hist-days button:text-is("Yesterday")');
-  check((await page.locator(".hist-body").innerText()).includes("no longer has this day"), "a day that was not read says so");
+  await page.mouse.move(plot.x + plot.width * (7 / 24), plot.y + 40);
+  const read = await flat(".hist-tip");
+  check(/^(6:5\d|7:0\d) AM\|65.5°, heating, target 70°$/.test(read), "pointing at the day reads that moment: " + read);
+  check((await page.locator(".hist-list .hist-none").last().innerText()).includes("no longer has this day"), "a day that was not read says so");
   check(!page.errors.length, "no page errors in the window: " + page.errors.join("; "));
   await page.context().close();
 }

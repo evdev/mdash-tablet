@@ -45,5 +45,9 @@ export function sampleHistory(state, kind, id, now = Date.now()) {
   const before = past(events);
   const last = before.filter((e) => e[1] === spec.state).pop();
   if (last && last[2] !== current) before.push([now - 4 * MINUTE, spec.state, current]);
-  return { ok: true, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, yesterday, today, tomorrow, from: yesterday, state: spec.state, current, events: before, temps: past(temps), took: 20 };
+  // The last reading is the temperature on the card.
+  const shown = past(temps);
+  const off = shown.length ? Number(dev.temp) - shown[shown.length - 1][1] : 0;
+  for (const t of shown) t[1] = Math.round((t[1] + off) * 10) / 10;
+  return { ok: true, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, yesterday, today, tomorrow, from: yesterday, rise: today + 440 * MINUTE, set: today + 995 * MINUTE, state: spec.state, current, events: before, temps: shown, took: 20 };
 }

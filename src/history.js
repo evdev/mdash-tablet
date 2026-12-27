@@ -6,7 +6,6 @@
   const M = globalThis.__MLD;
   if (!M?.getJson) return;
   const MINUTE = 60000;
-  const HOUR = 60 * MINUTE;
   const SETTLE_MS = 2 * MINUTE; // setpoint steps closer together than this are one change
   const SVG = "http://www.w3.org/2000/svg";
 
@@ -20,14 +19,15 @@
   // ---------- kinds ----------
   // read: what a reported value counts as, or null to leave it out. shown: the states drawn on the
   // day and timed. other: for two states, the one it was in before. did: the words in the list.
-  // total: the words for how often, for how long without a start that day, and for never.
+  // total: the words for how long without a start that day, and for never. icon: of its state now.
   const door = {
     read: (v) => (v === "open" || v === "closed" ? v : null),
     shown: { open: ["Open", "on"] },
     other: { open: "closed", closed: "open" },
     did: { open: "Opened", closed: "Closed" },
     now: { open: "Open", closed: "Closed" },
-    total: ["Opened", "Open", "Not opened"],
+    total: ["Open", "Not opened"],
+    icon: () => SENSOR_TYPE_META.contact.svg,
   };
   const KINDS = {
     contact: { ...door, list: () => M.mergedSensorList() },
@@ -39,7 +39,8 @@
       other: { locked: "unlocked", unlocked: "locked" },
       did: { locked: "Locked", unlocked: "Unlocked", jammed: "Jammed", unknown: "Did not report its state" },
       now: { locked: "Locked", unlocked: "Unlocked", jammed: "Jammed", unknown: "Unknown" },
-      total: ["Unlocked", "Unlocked", "Not unlocked"],
+      total: ["Unlocked", "Not unlocked"],
+      icon: (now) => (now === "locked" ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG),
     },
     tstat: {
       list: () => M.thermostats,
@@ -48,9 +49,10 @@
       other: {},
       did: { heating: "Heating", cooling: "Cooling", "fan only": "Fan only" },
       now: { heating: "Heating", cooling: "Cooling", "fan only": "Fan only", idle: "Idle" },
+      icon: () => TSTAT_SVG,
     },
   };
-  const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
+  const times = (n) => (n === 1 ? "Once" : n === 2 ? "Twice" : n + " times");
 
   function duration(ms) {
     const m = Math.round(ms / MINUTE);
@@ -117,15 +119,18 @@
     root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", "History of " + (dev.n || "device"));
     const panel = el("div", "hist-panel");
-    const head = el("div", "tstat-head");
+    const head = el("div", "hist-head");
+    const badge = el("span", "hist-badge");
     const titles = el("div", "hist-titles");
-    const sub = el("div", "hist-sub", M.roomLabel(dev.r));
-    titles.append(el("div", "tstat-title", dev.n || "Device"), sub);
+    const name = el("div", "hist-name", dev.n || "Device");
+    name.appendChild(el("span", "", M.roomLabel(dev.r)));
+    const hero = el("div", "hist-hero");
+    titles.append(name, hero);
     const close = el("button", "tstat-close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close history");
     close.addEventListener("click", closeHistory);
-    head.append(titles, close);
+    head.append(badge, titles, close);
     const body = el("div", "hist-body");
     panel.append(head, body);
     root.appendChild(panel);
@@ -133,7 +138,7 @@
     let outside = false;
     root.addEventListener("pointerdown", (e) => { outside = e.target === root; });
     root.addEventListener("click", (e) => { if (outside && e.target === root) closeHistory(); });
-    open = { root, kindName, kind, id, dev, sub, body, day: "today", back: document.activeElement };
+    open = { root, panel, kindName, kind, id, dev, badge, hero, body, back: document.activeElement };
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", onResize);
     M.appendPopup(root);
@@ -181,46 +186,53 @@
   }
 
   function paint(win) {
-    const { kind, data: d, body, sub } = win;
-    const last = d.runs[d.runs.length - 1];
-    const state = kind.now[d.now];
-    const since = last && !last.carried && last.v === d.now && d.now !== "idle" ? " for " + duration(d.nowMs - last.at) : "";
-    sub.textContent = [M.roomLabel(win.dev.r), state ? state + since : ""].filter(Boolean).join(" · ");
+    const { kind, kindName, data: d, body } = win;
+    const warm = kindName === "tstat" && d.temps.length > 0;
+    win.days = [[d.yesterday, d.today, "Yesterday"], [d.today, d.tomorrow, "Today"]].map(([a, b, name]) => dayOf(d, a, b, name));
+    paintHero(win);
+    const graph = el("div", "hist-graph");
+    const list = listOf(win);
+    const side = el("div", "hist-side");
+    side.appendChild(list);
+    if (d.from > d.yesterday) side.appendChild(el("div", "hist-note", "This device reports so often that only the time from " + win.clock(d.from) + (d.from < d.today ? " yesterday" : "") + " was read."));
+    body.replaceChildren(graph, side);
+    win.pick = (warm ? temperatures : ribbons)(win, graph);
+  }
 
-    const seg = el("div", "topbar-overflow-segment hist-days");
-    seg.setAttribute("role", "radiogroup");
-    seg.setAttribute("aria-label", "Day");
-    for (const [day, label] of [["today", "Today"], ["yesterday", "Yesterday"]]) {
-      const b = el("button", "topbar-overflow-seg", label);
-      b.type = "button";
-      b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", String(win.day === day));
-      b.addEventListener("click", () => { M.hapticTap(); win.day = day; paint(win); });
-      seg.appendChild(b);
-    }
-
-    const a = win.day === "today" ? d.today : d.yesterday;
-    const b = win.day === "today" ? d.tomorrow : d.today;
-    const day = { a, b, from: Math.max(a, d.from), to: Math.min(b, d.nowMs) };
+  function dayOf(d, a, b, name) {
+    const day = { name, a, b, from: Math.max(a, d.from), to: Math.min(b, d.nowMs) };
     day.runs = d.runs.map((r) => ({ ...r, at: Math.max(r.at, day.from), end: Math.min(r.end, day.to), started: r.carried ? 0 : r.at, ended: r.end }))
       .filter((r) => r.end > r.at || (r.started >= a && r.started < b));
-    day.temps = tempsOf(d.temps, day);
+    day.temps = day.to > day.from ? tempsOf(d.temps, day) : [];
+    return day;
+  }
 
-    const parts = [seg];
-    if (d.from >= b) {
-      parts.push(el("div", "hist-note", "The hub no longer has this day."));
-    } else {
-      parts.push(el("div", "hist-total", totalText(win, day)), chart(win, day), list(win, day));
-      if (d.from > a) parts.push(el("div", "hist-note", "This device reports so often that only the time from " + win.clock(d.from) + " was read."));
+  // The answer most people came for, in words: how it is now, since when, and what came before.
+  function paintHero(win) {
+    const { kind, data: d, dev, hero, badge } = win;
+    const last = d.runs[d.runs.length - 1];
+    const since = last && !last.carried && last.v === d.now ? "for " + duration(d.nowMs - last.at) : "";
+    const tone = kind.shown[d.now]?.[1] || "";
+    badge.className = "hist-badge of-" + win.kindName + (tone ? " is-" + tone : "");
+    badge.innerHTML = kind.icon(d.now);
+    let big = kind.now[d.now] || "Not known";
+    let more = since;
+    if (win.kindName === "tstat") {
+      const temp = d.temps[d.temps.length - 1]?.[1] ?? dev.temp;
+      if (temp != null) [big, more] = [degrees(temp), [big, d.now !== "idle" ? since : ""].filter(Boolean).join(" ")];
+    } else if (last && !tone) {
+      const before = d.runs[d.runs.length - 2];
+      const who = before ? whoText(before.text) : "";
+      if (before && !before.carried && kind.shown[before.v] && who) more += (more ? ", " : "") + "last " + kind.now[before.v].toLowerCase() + " " + who;
     }
-    body.replaceChildren(...parts);
+    hero.replaceChildren(el("b", "", big), el("span", "", more));
   }
 
   // The readings of one day. The last one before it holds until the first one in it.
   function tempsOf(temps, day) {
     const before = temps.filter((t) => t[0] < day.from).pop();
     const out = temps.filter((t) => t[0] >= day.from && t[0] < day.to);
-    if (before) out.unshift([day.from, before[1]]);
+    if (before && out[0]?.[0] !== day.from) out.unshift([day.from, before[1]]);
     if (out.length) out.push([day.to, out[out.length - 1][1]]);
     return out;
   }
@@ -228,149 +240,155 @@
   const started = (day, v) => day.runs.filter((r) => r.v === v && r.started >= day.a && r.started < day.b).length;
   const spent = (day, v) => day.runs.reduce((sum, r) => sum + (r.v === v ? r.end - r.at : 0), 0);
 
-  function totalText(win, day) {
-    const { kind, kindName } = win;
-    if (kindName !== "tstat") {
-      const main = Object.keys(kind.shown)[0];
-      const n = started(day, main);
-      const time = spent(day, main);
-      const [did, was, not] = kind.total;
-      if (n) return did + " " + times(n) + ", " + duration(time) + " in all";
-      return time ? was + " for " + duration(time) : not;
-    }
-    const out = [];
-    for (const v of ["heating", "cooling"]) if (spent(day, v)) out.push(words(v) + " for " + duration(spent(day, v)));
-    if (day.temps.length) {
-      const t = day.temps.map((x) => x[1]);
-      const low = degrees(Math.min(...t));
-      const high = degrees(Math.max(...t));
-      out.push(low === high ? "steady at " + low : low + " to " + high);
-    }
-    return words(out[0] || "") ? out.join(", ").replace(/^./, (c) => c.toUpperCase()) : "Did not heat or cool";
+  function totalText(kind, day) {
+    const main = Object.keys(kind.shown)[0];
+    const n = started(day, main);
+    const time = spent(day, main);
+    if (n) return times(n) + ", " + duration(time) + " in all";
+    return time ? kind.total[0] + " for " + duration(time) : kind.total[1];
   }
 
-  // ---------- the day as a picture ----------
-  const BAR_PX = 10; // the narrowest bar, so that a door open for a minute can still be seen and tapped
-  const NEAR_PX = 24; // how far from a bar a tap still counts
-  const TALL_PX = 124; // a plot of doors and locks, and the same on a low screen
-  const LOW_PX = 84;
-  const GUTTER_PX = 38; // beside a temperature plot, for its degrees
+  // ---------- the graphs ----------
+  // Both days stand on one clock, midnight to midnight, so that the same hour is above the same hour.
+  const BAR_PX = 10; // the narrowest opening drawn, so that one minute can still be seen and tapped
+  const NEAR_PX = 22; // how far from it a tap still counts
+  const place = (node, left, width) => { node.style.left = left + "px"; node.style.width = width + "px"; return node; };
+  const across = (day, ms) => Math.max(0, Math.min(1, (ms - day.a) / (day.b - day.a)));
 
-  // Today ends at the next mark after now, so the day so far has the width.
-  function axisOf(win, day) {
-    const hours = win.day === "today" ? Math.min((day.b - day.a) / HOUR, Math.max(6, Math.ceil((day.to - day.a) / HOUR / 3) * 3)) : (day.b - day.a) / HOUR;
-    return { hours, step: hours <= 8 ? 1 : hours <= 12 ? 2 : 3 };
-  }
-
-  function chart(win, day) {
-    const box = el("div", "hist-chart");
-    box.setAttribute("aria-hidden", "true"); // the list says the same
-    const { hours, step } = axisOf(win, day);
-    const warm = day.temps.length > 0;
-    const width = Math.max(200, win.body.clientWidth - (warm ? GUTTER_PX : 0));
-    const x = (ms) => ((ms - day.a) / (hours * HOUR)) * width;
-    const key = el("div", "hist-key");
-    const read = el("div", "hist-read");
-    read.hidden = true;
-    const plot = el("div", "hist-plot" + (warm ? " is-warm" : ""));
-    plot.style.width = width + "px";
-    if (window.innerHeight <= 620) plot.classList.add("is-low");
-    if (!warm) plot.style.height = (window.innerHeight <= 620 ? LOW_PX : TALL_PX) + "px";
+  function clockAxis(win, width) {
     const axis = el("div", "hist-axis");
-    axis.style.width = width + "px";
-    for (let h = 0; h <= hours; h += step) {
-      const left = x(day.a + h * HOUR) + "px";
-      const mark = el("i", "hist-hour");
-      mark.style.left = left;
-      plot.appendChild(mark);
-      const text = win.clock(day.a + h * HOUR);
-      const label = el("span", "", text === "12:00 PM" ? "Noon" : text.replace(":00 ", " "));
-      label.style.left = left;
-      if (h && h + step > hours) label.className = "is-last";
+    const [, today] = win.days;
+    const step = width < 420 ? 6 : 3;
+    for (let h = 0; h <= 24; h += step) {
+      const text = win.clock(today.a + (h / 24) * (today.b - today.a));
+      const label = el("span", "", h === 12 && !browserHour24() ? "Noon" : text.replace(/:\d\d /, " "));
+      label.style.left = (h / 24) * 100 + "%";
       axis.appendChild(label);
     }
-    // What the graph says about one moment or bar, in place of the key.
-    const say = (strong, more) => {
-      read.replaceChildren(el("b", "", strong), el("span", "", more));
-      read.hidden = false;
-      key.hidden = true;
+    return axis;
+  }
+
+  // A small sign that points at what was tapped.
+  function makeTip(host) {
+    const tip = el("div", "hist-tip");
+    tip.hidden = true;
+    host.appendChild(tip);
+    return {
+      hide() { tip.hidden = true; },
+      show(x, y, strong, more) {
+        tip.replaceChildren(el("b", "", strong), ...more.map((m) => el("span", "", m)));
+        tip.hidden = false;
+        const half = tip.offsetWidth / 2;
+        const left = Math.max(half, Math.min(host.clientWidth - half, x));
+        tip.style.left = left + "px";
+        tip.style.top = y + "px";
+        tip.style.setProperty("--at", Math.max(14, Math.min(half * 2 - 14, x - left + half)) + "px");
+      },
     };
-    const quiet = () => { read.hidden = true; key.hidden = false; };
-    win.pick = (warm ? temperatures : bars)(win, day, { plot, key, x, width, say, quiet });
-    box.append(key, read, plot, axis);
-    return box;
   }
 
-  const place = (node, left, width) => { node.style.left = left + "px"; node.style.width = width + "px"; return node; };
-  function addKey(key, cls, text) {
-    const k = el("span", "", text);
-    k.prepend(el("i", cls));
-    key.appendChild(k);
+  // Doors and locks: each day is a ribbon, dark at night and light by day, with a lit piece for
+  // every time it was open or unlocked.
+  function ribbons(win, graph) {
+    const { kind, data: d } = win;
+    graph.classList.add("is-ribbons");
+    const plot = el("div", "hist-days");
+    graph.appendChild(plot);
+    const width = plot.clientWidth;
+    const all = [];
+    for (const day of [...win.days].reverse()) {
+      const row = el("div", "hist-day");
+      const head = el("div", "hist-day-head");
+      head.append(el("b", "", day.name), el("span", "", day.to > day.from ? totalText(kind, day) : "The hub no longer has this day"));
+      const names = el("div", "hist-names");
+      const ribbon = el("div", "hist-ribbon");
+      ribbon.style.setProperty("--full", width + "px");
+      const x = (ms) => across(day, ms) * width;
+      if (d.rise && d.set) {
+        // The sun's times are today's. A day earlier they differ by a minute or two.
+        const [rise, set] = [d.rise, d.set].map((ms) => across(win.days[1], ms) * 100);
+        ribbon.style.setProperty("--sky", `linear-gradient(90deg, var(--night) ${rise - 4}%, var(--day) ${rise + 4}%, var(--day) ${set - 4}%, var(--night) ${set + 4}%)`);
+      }
+      if (day.to > day.from) ribbon.appendChild(place(el("div", "hist-known"), x(day.from), x(day.to) - x(day.from)));
+      for (let h = 3; h < 24; h += 3) {
+        const mark = el("i", "hist-hour");
+        mark.style.left = (h / 24) * 100 + "%";
+        ribbon.appendChild(mark);
+      }
+      const list = piecesOf(kind, day, x, width);
+      for (const p of list) {
+        p.row = row;
+        ribbon.appendChild(p.el = place(el("div", "hist-piece is-" + p.tone), p.left, p.right - p.left));
+      }
+      if (day.b > d.nowMs) {
+        const now = el("div", "hist-now");
+        now.style.left = x(d.nowMs) + "px";
+        ribbon.appendChild(now);
+      }
+      nameThem(names, list, width);
+      all.push(...list);
+      row.append(head, names, ribbon);
+      plot.appendChild(row);
+      row.addEventListener("click", (e) => {
+        const at = e.clientX - plot.getBoundingClientRect().left;
+        const far = (p) => Math.max(p.left - at, at - p.right, 0);
+        const near = [...list].sort((m, n) => far(m) - far(n))[0];
+        pick(near && far(near) <= NEAR_PX && !near.el.classList.contains("is-picked") ? near : null);
+      });
+    }
+    plot.appendChild(clockAxis(win, width));
+    const tip = makeTip(plot);
+
+    function pick(p, fromList) {
+      for (const o of all) o.el.classList.toggle("is-picked", o === p);
+      plot.classList.toggle("has-pick", !!p);
+      markRows(win, p ? p.runs.map((r) => r.started) : [], !fromList);
+      if (!p) return tip.hide();
+      const [first, last] = [p.runs[0], p.runs[p.runs.length - 1]];
+      const start = first.carried ? "Before " + win.clock(first.at) : win.clock(first.started);
+      const end = last.ended >= d.nowMs ? "now" : win.clock(last.ended);
+      const who = p.runs.length === 1 ? whoText(first.text) : "";
+      const more = [p.runs.length > 1 ? p.runs.length + " times, " + duration(p.time) + " in all" : duration(first.ended - (first.started || first.at)) + (who ? ", " + who : "")];
+      tip.show((p.left + p.right) / 2, p.row.offsetTop + p.row.querySelector(".hist-ribbon").offsetTop, start + " – " + end, more);
+    }
+    return (ms) => pick(all.find((p) => p.runs.some((r) => r.at === ms)) || all.find((p) => p.runs.some((r) => r.ended === ms)), true);
   }
 
-  // Doors and locks: a line for the day that rises to a bar whenever it was open or unlocked.
-  function bars(win, day, { plot, key, x, width, say, quiet }) {
-    const { kind } = win;
+  // Openings too close to draw apart share one piece, and a tap says how many they are.
+  function piecesOf(kind, day, x, width) {
     const list = [];
     for (const r of day.runs) {
       const shown = kind.shown[r.v];
       if (!shown) continue;
-      const real = [x(r.at), x(r.end)];
-      const small = real[1] - real[0] < BAR_PX;
-      const mid = Math.max(BAR_PX / 2, Math.min(width - BAR_PX / 2, (real[0] + real[1]) / 2));
-      const [left, right] = small ? [mid - BAR_PX / 2, mid + BAR_PX / 2] : real;
+      const small = x(r.end) - x(r.at) < BAR_PX;
+      const mid = Math.max(BAR_PX / 2, Math.min(width - BAR_PX / 2, (x(r.at) + x(r.end)) / 2));
+      let [left, right] = small ? [mid - BAR_PX / 2, mid + BAR_PX / 2] : [x(r.at), x(r.end)];
+      // One that is still open ends at the line that says now, not under it.
+      if (small && r.ended >= day.to && x(r.end) > BAR_PX) [left, right] = [x(r.end) - BAR_PX, x(r.end)];
       const last = list[list.length - 1];
-      // Too close to draw apart: one bar for all of them, and a tap says how many.
       if (last && left < last.right + 2 && (small || last.small)) {
         last.right = Math.max(last.right, right);
         last.runs.push(r);
+        last.time += r.end - r.at;
         if (shown[1] === "bad") last.tone = "bad";
-      } else list.push({ left, right, small, tone: shown[1], runs: [r] });
+      } else list.push({ left, right, small, tone: shown[1], runs: [r], time: r.end - r.at });
     }
-    for (const [v, [label, tone]] of Object.entries(kind.shown)) if (day.runs.some((r) => r.v === v)) addKey(key, "hist-dot is-" + tone, label);
-    addKey(key, "hist-dot", Object.entries(kind.now).find(([v]) => !kind.shown[v])[1]);
+    return list;
+  }
 
-    plot.appendChild(place(el("div", "hist-track"), x(day.from), x(day.to) - x(day.from)));
-    const total = (b) => b.runs.reduce((sum, r) => sum + r.end - r.at, 0);
-    for (const b of list) plot.appendChild(b.el = place(el("div", "hist-bar is-" + b.tone), b.left, b.right - b.left));
-    // A taller bar was open for longer. The root keeps a minute visible beside a whole night.
-    const room = (plot.classList.contains("is-low") ? LOW_PX : TALL_PX) - 22; // the time goes above the bar
-    const most = Math.max(...list.map(total), MINUTE);
-    for (const b of list) b.el.style.height = (b.height = Math.max(14, Math.sqrt(total(b) / most) * room)) + "px";
-    // Its time is written above it, the longest first, where there is room.
+  // Who it was, or else how long, above each piece. The longest first, as far as there is room.
+  function nameThem(names, list, width) {
     const taken = [];
-    for (const b of [...list].sort((m, n) => total(n) - total(m))) {
-      const text = duration(total(b)).replace("under a minute", "<1 min");
-      const half = text.length * 3.6 + 3;
-      const mid = Math.max(half, Math.min(width - half, (b.left + b.right) / 2));
-      const [low, high] = [b.height + 2, b.height + 20];
-      if (taken.some((t) => Math.abs(t.mid - mid) < t.half + half && low < t.high && high > t.low)) continue;
-      if (list.some((o) => o !== b && o.right > mid - half && o.left < mid + half && o.height > low)) continue;
-      taken.push({ mid, half, low, high });
-      const label = el("span", "hist-long", text);
+    for (const p of [...list].sort((m, n) => n.time - m.time)) {
+      const who = p.runs.length === 1 ? /^by (?!hand$)(.+)/.exec(whoText(p.runs[0].text))?.[1] : "";
+      const label = el("span", "", p.runs.length > 1 ? p.runs.length + " times" : who || duration(p.time).replace("under a minute", "1 min"));
+      names.appendChild(label);
+      const half = label.offsetWidth / 2 || label.textContent.length * 3.7;
+      const mid = Math.max(half, Math.min(width - half, (p.left + p.right) / 2));
+      if (taken.some((t) => Math.abs(t.mid - mid) < t.half + half + 8)) { label.remove(); continue; }
       label.style.left = mid + "px";
-      label.style.bottom = low + "px";
-      plot.appendChild(label);
+      taken.push({ mid, half });
     }
-
-    const pick = (b, fromList) => {
-      for (const o of list) o.el.classList.toggle("is-picked", o === b);
-      plot.classList.toggle("has-pick", !!b);
-      markRows(win, b ? b.runs.map((r) => r.started) : [], !fromList);
-      if (!b) return quiet();
-      const [first, last] = [b.runs[0], b.runs[b.runs.length - 1]];
-      const start = first.started >= day.a ? win.clock(first.started) : "Before " + win.clock(day.a);
-      const end = last.ended >= win.data.nowMs ? "now" : last.ended > day.b ? "after midnight" : win.clock(last.ended);
-      const who = b.runs.length === 1 ? whoText(first.text) : "";
-      say(start + " – " + end, (b.runs.length > 1 ? b.runs.length + " times, " : "") + duration(total(b)) + (who ? ", " + who : ""));
-    };
-    plot.addEventListener("click", (e) => {
-      const at = e.clientX - plot.getBoundingClientRect().left;
-      const far = (b) => Math.max(b.left - at, at - b.right, 0);
-      const near = [...list].sort((m, n) => far(m) - far(n))[0];
-      pick(near && far(near) <= NEAR_PX && !near.el.classList.contains("is-picked") ? near : null);
-    });
-    return (ms) => pick(list.find((b) => b.runs.some((r) => r.started === ms || r.ended === ms)), true);
   }
 
   // The target that held at each time of the day, as [from, to, degrees].
@@ -381,96 +399,190 @@
     return steps.map(([a, b, v]) => [Math.max(a, day.from), Math.min(b, day.to), v]).filter(([a, b]) => b > a);
   }
 
-  // Thermostats: the temperature, its target, and behind them when it heated or cooled.
-  function temperatures(win, day, { plot, key, x, width, say, quiet }) {
-    const { kind, dev } = win;
-    const height = window.innerHeight <= 620 ? 110 : 150;
-    plot.style.height = height + "px";
-    const ran = (v) => day.runs.some((r) => r.v === v);
+  // Thermostats: today's temperature, in the colour of what the system was doing, over yesterday's.
+  let clips = 0;
+  function temperatures(win, graph) {
+    const { kind, dev, data: d } = win;
+    const [before, day] = win.days;
+    const ran = (x, v) => spent(x, v) > 0;
     const mode = String(dev.tm || "").toLowerCase();
     const targets = [
-      ...(ran("heating") || (!ran("cooling") && mode === "heat") ? targetsOf(win, day, "heatingSetpoint", dev.hsp) : []),
-      ...(ran("cooling") || (!ran("heating") && mode === "cool") ? targetsOf(win, day, "coolingSetpoint", dev.csp) : []),
+      ...(ran(day, "heating") || (!ran(day, "cooling") && mode === "heat") ? targetsOf(win, day, "heatingSetpoint", dev.hsp) : []),
+      ...(ran(day, "cooling") || (!ran(day, "heating") && mode === "cool") ? targetsOf(win, day, "coolingSetpoint", dev.csp) : []),
     ];
-    const all = [...day.temps.map((t) => t[1]), ...targets.map((t) => t[2])];
+    const key = el("div", "hist-key");
+    for (const [v, [label, tone]] of Object.entries(kind.shown)) {
+      if (!ran(day, v) && !ran(before, v)) continue;
+      const k = el("div", "hist-ran is-" + tone);
+      const time = (x) => (ran(x, v) ? duration(spent(x, v)) : "none");
+      k.append(el("b", "", label + " " + time(day)), el("span", "", "yesterday " + time(before)));
+      key.appendChild(k);
+    }
+    if (!key.firstChild) key.appendChild(el("div", "hist-ran", "It did not heat or cool today or yesterday"));
+    const plot = el("div", "hist-plot");
+    graph.append(key, plot);
+    const width = plot.clientWidth;
+    graph.appendChild(clockAxis(win, width));
+    const height = plot.clientHeight;
+
+    const all = [...day.temps.map((t) => t[1]), ...before.temps.map((t) => t[1]), ...targets.map((t) => t[2])];
     const span = Math.max(3, Math.max(...all) - Math.min(...all));
     const step = [1, 2, 5, 10, 20].find((n) => span / n <= 4) || 50;
-    const low = Math.floor(Math.min(...all) / step) * step;
-    const high = Math.max(low + 2 * step, Math.ceil(Math.max(...all) / step) * step);
-    const y = (v) => 8 + (1 - (v - low) / (high - low)) * (height - 26);
+    const low = Math.floor((Math.min(...all) - span * 0.12) / step) * step;
+    const high = Math.max(low + 2 * step, Math.ceil((Math.max(...all) + span * 0.08) / step) * step);
+    const x = (of, ms) => across(of, ms) * width;
+    const y = (v) => 10 + (1 - (v - low) / (high - low)) * (height - 10);
     for (let v = low; v <= high; v += step) {
       const g = el("div", "hist-grid");
       g.style.top = y(v) + "px";
       g.appendChild(el("span", "", degrees(v)));
       plot.appendChild(g);
     }
-    for (const r of day.runs) {
-      const shown = kind.shown[r.v];
-      if (shown) plot.appendChild(place(el("div", "hist-run is-" + shown[1]), x(r.at), Math.max(3, x(r.end) - x(r.at))));
-    }
+
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
-    const draw = (cls, d) => {
-      const path = document.createElementNS(SVG, "path");
-      path.setAttribute("class", cls);
-      path.setAttribute("d", d);
-      svg.appendChild(path);
+    const add = (tag, attrs, into = svg) => {
+      const n = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      into.appendChild(n);
+      return n;
     };
-    const at = (ms, v) => x(ms).toFixed(1) + " " + y(v).toFixed(1);
-    if (targets.length) draw("hist-target", targets.map(([a, b, v]) => "M" + at(a, v) + "L" + at(b, v)).join(""));
-    draw("hist-line", day.temps.map(([ms, v], i) => (i ? "L" : "M") + at(ms, v)).join(""));
+    const path = (of) => of.temps.map(([ms, v], i) => (i ? "L" : "M") + x(of, ms).toFixed(1) + " " + y(v).toFixed(1)).join("");
+    if (before.temps.length) add("path", { class: "hist-before", d: path(before) });
+    if (day.temps.length) {
+      const line = path(day);
+      const area = line + "V" + height + "H" + x(day, day.temps[0][0]).toFixed(1) + "Z";
+      const id = "hist-clip-" + ++clips;
+      add("path", { class: "hist-area", d: area });
+      add("path", { class: "hist-line", d: line });
+      // The same line and area again, only where it heated or cooled, in that colour.
+      for (const [v, [, tone]] of Object.entries(kind.shown)) {
+        const runs = day.runs.filter((r) => r.v === v);
+        if (!runs.length) continue;
+        const clip = add("clipPath", { id: id + tone });
+        for (const r of runs) add("rect", { x: x(day, r.at), y: 0, width: Math.max(3, x(day, r.end) - x(day, r.at)), height }, clip);
+        const g = add("g", { class: "is-" + tone, "clip-path": "url(#" + id + tone + ")" });
+        add("path", { class: "hist-area", d: area }, g);
+        add("path", { class: "hist-line", d: line }, g);
+      }
+    }
+    if (targets.length) add("path", { class: "hist-target", d: targets.map(([a, b, v]) => "M" + x(day, a).toFixed(1) + " " + y(v).toFixed(1) + "H" + x(day, b).toFixed(1)).join("") });
     plot.appendChild(svg);
+
+    // Words on the graph itself, in place of a key.
+    const words = [];
+    const write = (cls, text, left, top, side) => {
+      const w = el("span", "hist-word " + cls, text);
+      plot.appendChild(w);
+      const wide = w.offsetWidth;
+      const l = Math.max(0, Math.min(width - wide, side === "after" ? left : left - wide / 2));
+      if (top < 0 || top > height - 18 || words.some((o) => l < o.l + o.wide + 6 && l + wide + 6 > o.l && Math.abs(top - o.top) < 18)) { w.remove(); return false; }
+      w.style.left = l + "px";
+      w.style.top = top + "px";
+      words.push({ l, wide, top });
+      return true;
+    };
+    const values = day.temps.map((t) => t[1]);
+    const nowX = x(day, day.to);
+    const lastTemp = day.temps[day.temps.length - 1];
+    for (const [a, b, v] of targets) {
+      if (b === day.to) write("", "Target " + degrees(v), nowX + 14, y(v) - 9, "after");
+      else if (x(day, b) - x(day, a) > 70) write("", "Target " + degrees(v), x(day, a) + 2, y(v) - 21, "after");
+    }
+    if (values.length && Math.max(...values) - Math.min(...values) >= 1) {
+      for (const [v, dy] of [[Math.max(...values), -24], [Math.min(...values), 7]]) {
+        const t = day.temps.find((o) => o[1] === v);
+        write("is-strong", degrees(v), x(day, t[0]), y(v) + dy);
+      }
+    }
+    if (before.temps.length) {
+      // Yesterday's line goes on where today has not been yet: its name stands there.
+      // At its highest point, where nothing but the line itself is near.
+      const ahead = before.temps.filter((t) => x(before, t[0]) > Math.min(nowX + 40, width - 60));
+      const spot = (ahead.length ? ahead : before.temps).reduce((m, t) => (t[1] > m[1] ? t : m));
+      if (!write("", "Yesterday", x(before, spot[0]), y(spot[1]) - 24)) write("", "Yesterday", x(before, spot[0]), y(spot[1]) + 8);
+    }
+
     const cross = el("div", "hist-cross");
     const dot = el("i", "hist-point");
     plot.append(cross, dot);
-
-    addKey(key, "hist-stroke", "Temperature");
-    if (targets.length) addKey(key, "hist-stroke is-dashed", "Target");
-    for (const [v, [label, tone]] of Object.entries(kind.shown)) if (ran(v)) addKey(key, "hist-dot is-" + tone, label);
-
+    const tip = makeTip(plot);
     const rest = () => {
-      const [ms, v] = day.temps[day.temps.length - 1];
       cross.hidden = true;
-      dot.style.left = x(ms) + "px";
-      dot.style.top = y(v) + "px";
-      quiet();
+      tip.hide();
+      dot.hidden = !lastTemp;
+      if (lastTemp) { dot.style.left = nowX + "px"; dot.style.top = y(lastTemp[1]) + "px"; }
     };
-    const show = (ms) => {
-      if (ms < day.from || ms > day.to) return rest();
-      const temp = day.temps.filter((t) => t[0] <= ms).pop() || day.temps[0];
-      const next = day.temps.find((t) => t[0] > ms);
-      const run = day.runs.filter((r) => r.at <= ms).pop();
-      const goals = targets.filter(([a, b]) => a <= ms && ms <= b).map((t) => degrees(t[2]));
-      // The dot rides on the line, which is drawn straight between two readings.
-      const v = next && ms > temp[0] ? temp[1] + ((next[1] - temp[1]) * (ms - temp[0])) / (next[0] - temp[0]) : temp[1];
-      cross.style.left = dot.style.left = x(ms) + "px";
-      dot.style.top = y(v) + "px";
-      cross.hidden = false;
-      say(degrees(temp[1]), [run ? kind.now[run.v] : "", goals.length ? "target " + [...new Set(goals)].join(" and ") : "", win.clock(ms)].filter(Boolean).join(" · "));
+    const on = (of, ms) => (ms < of.from || ms > of.to ? null : of.temps.filter((t) => t[0] <= ms).pop());
+    // The point rides on the line, which is drawn straight between two readings.
+    const between = (of, ms, t) => {
+      const next = of.temps.find((o) => o[0] > ms);
+      return next && next[0] > t[0] ? t[1] + ((next[1] - t[1]) * (ms - t[0])) / (next[0] - t[0]) : t[1];
     };
-    const point = (e) => { markRows(win, []); show(day.a + ((e.clientX - plot.getBoundingClientRect().left) / width) * (hoursOf(win, day) * HOUR)); };
+    const show = (part) => {
+      const [then, was] = [day, before].map((o) => o.a + part * (o.b - o.a));
+      const [t, u] = [on(day, then), on(before, was)];
+      if (!t && !u) return rest();
+      const run = t && day.runs.filter((r) => r.at <= then).pop();
+      const goals = targets.filter(([a, b]) => a <= then && then <= b).map((g) => degrees(g[2]));
+      const more = [];
+      if (t) more.push(degrees(t[1]) + (run ? ", " + kind.now[run.v].toLowerCase() : "") + (goals.length ? ", target " + [...new Set(goals)].join(" and ") : ""));
+      if (u) more.push("Yesterday " + degrees(u[1]));
+      const top = t ? y(between(day, then, t)) : y(between(before, was, u));
+      cross.style.left = dot.style.left = part * width + "px";
+      dot.style.top = top + "px";
+      dot.hidden = cross.hidden = false;
+      tip.show(part * width, Math.max(74, top - 6), win.clock(then), more);
+    };
+    const point = (e) => { markRows(win, []); show(Math.max(0, Math.min(1, (e.clientX - plot.getBoundingClientRect().left) / width))); };
     plot.addEventListener("pointerdown", point);
     plot.addEventListener("pointermove", point);
     // A finger leaves its reading on the graph. A mouse takes it along.
     plot.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") rest(); });
     rest();
-    return (ms) => (ms == null ? rest() : show(ms));
+    return (ms) => (ms == null ? rest() : show(across(ms >= day.a ? day : before, ms)));
   }
-  const hoursOf = (win, day) => axisOf(win, day).hours;
 
   // The rows of the list that belong to what is picked in the graph.
   function markRows(win, starts, scroll) {
     let first = null;
-    for (const li of win.body.querySelectorAll(".hist-list li")) {
+    for (const li of win.body.querySelectorAll(".hist-list li[data-at]")) {
       const on = starts.includes(Number(li.dataset.at));
       li.classList.toggle("is-picked", on);
       if (on) first ??= li;
     }
-    if (scroll && first) first.parentNode.scrollTop = first.offsetTop - first.parentNode.offsetTop - 44;
+    if (scroll && first) first.parentNode.scrollTop = first.offsetTop - 76;
   }
 
-  // ---------- the day in words ----------
-  function list(win, day) {
+  // ---------- both days in words ----------
+  function listOf(win) {
+    const { data: d } = win;
+    const ul = el("ul", "hist-list");
+    for (const day of [...win.days].reverse()) {
+      ul.appendChild(el("li", "hist-list-day", day.name));
+      const rows = rowsOf(win, day);
+      if (!rows.length) {
+        ul.appendChild(el("li", "hist-none", day.to <= day.from ? "The hub no longer has this day" : day.b > d.nowMs ? "Nothing happened yet" : "Nothing happened"));
+      }
+      for (const r of rows) {
+        const li = el("li");
+        const what = el("span", "hist-what", r.text);
+        if (r.more) what.appendChild(el("span", "", " " + r.more));
+        li.append(el("span", "hist-time", win.clock(r.at)), el("i", "hist-dot" + (r.tone ? " is-" + r.tone : "")), what, el("span", "hist-for", r.time || ""));
+        li.dataset.at = r.at;
+        // A row shows its place in the graph.
+        li.addEventListener("click", () => {
+          const again = li.classList.contains("is-picked");
+          win.pick(again ? null : r.at);
+          markRows(win, again ? [] : [r.at]);
+        });
+        ul.appendChild(li);
+      }
+    }
+    return ul;
+  }
+
+  function rowsOf(win, day) {
     const { kind, data: d } = win;
     const rows = [];
     for (const r of day.runs) {
@@ -485,28 +597,9 @@
       });
     }
     for (const c of d.changes) {
-      if (c.at < day.a || c.at >= day.b || !CHANGE_TEXT[c.name]) continue;
-      rows.push({ at: c.at, text: CHANGE_TEXT[c.name](c.value) });
+      if (c.at >= day.a && c.at < day.b && CHANGE_TEXT[c.name]) rows.push({ at: c.at, text: CHANGE_TEXT[c.name](c.value) });
     }
-    rows.sort((x, y) => y.at - x.at);
-    if (!rows.length) return el("div", "hist-note", win.day === "today" ? "Nothing happened yet today." : "Nothing happened yesterday.");
-    const ul = el("ul", "hist-list");
-    for (const r of rows) {
-      const li = el("li");
-      const what = el("span", "hist-what", r.text);
-      if (r.more) what.appendChild(el("span", "hist-more", " " + r.more));
-      li.append(el("span", "hist-time", win.clock(r.at)), el("i", "hist-dot" + (r.tone ? " is-" + r.tone : "")), what, el("span", "hist-for", r.time || ""));
-      li.dataset.at = r.at;
-      // A row shows its place in the graph.
-      li.addEventListener("click", () => {
-        const again = li.classList.contains("is-picked");
-        markRows(win, again ? [] : [r.at]);
-        win.pick(again ? null : r.at);
-        if (!again) li.classList.add("is-picked");
-      });
-      ul.appendChild(li);
-    }
-    return ul;
+    return rows.sort((m, n) => n.at - m.at);
   }
 
   let styled = false;

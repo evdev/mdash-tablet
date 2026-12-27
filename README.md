@@ -100,7 +100,7 @@ or the ready-made **Calendar** screen. Repeat the steps for more calendars, up t
 ## What happened today
 
 Tap a door sensor, garage door, lock or thermostat, anywhere but on its buttons. You see when it opened, unlocked, heated or
-cooled today and yesterday, and for how long. Tap a bar for its times, or drag across a thermostat's day to read one moment. On a small lock or thermostat
+cooled today and yesterday, and for how long. Both days are drawn on one 24-hour clock, doors and locks over night and day. Tap an opening for its times, or drag across a thermostat's day to read one moment and compare it with yesterday. On a small lock or thermostat
 card a tap already does something, so hold it for half a second instead.
 
 - It comes from the hub's own event log, read once when you tap. How far back it goes depends on the event history size the hub keeps for the
