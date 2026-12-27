@@ -49,12 +49,13 @@ class RegHub {
     static List jobs = []
     static Closure web = null
     static List requests = []
+    static List asked = []
     static def body = null
     static Map params = [:]
     static Map rendered = null
     static RegLocation location = new RegLocation()
     static void reset() {
-        state = [:]; settings = [:]; jobs = []; web = null; requests = []; body = null; rendered = null; params = [:]
+        state = [:]; settings = [:]; jobs = []; web = null; requests = []; asked = []; body = null; rendered = null; params = [:]
         location = new RegLocation()
     }
 }
@@ -89,6 +90,8 @@ abstract class RegScript extends Script {
     }
     def httpGet(Map m, Closure c) { reach("GET", m, c) }
     def httpPost(Map m, Closure c) { reach("POST", m, c) }
+    def getSettings() { RegHub.settings }
+    def asynchttpGet(String handler, Map m, Map data) { RegHub.asked << [handler: handler, data: data] + m }
     def propertyMissing(String name) { RegHub.settings[name] }
 }
 
@@ -377,6 +380,86 @@ check(RegHub.rendered.status == 400, "a design without screens or widgets is ref
 RegHub.body = [saver: [screens: [], widgets: [], photos: [links: ["x" * 40000]]]]
 main.saveSaver()
 check(RegHub.rendered.status == 413, "an oversized design is refused")
+
+// --- Google Calendar ---
+startMain("2026-12-24 08:00")
+def SECRET = "https://calendar.google.com/calendar/ical/dana%40example.com/private-0123abcd/basic.ics"
+def vevent = { String lines -> "BEGIN:VEVENT\r\n" + lines.stripIndent().trim().replace("\n", "\r\n") + "\r\nEND:VEVENT\r\n" }
+def ics = { String... events -> "BEGIN:VCALENDAR\r\nX-WR-CALNAME:dana@example.com\r\nBEGIN:VTIMEZONE\r\nBEGIN:STANDARD\r\nDTSTART:19701101T020000\r\nRRULE:FREQ=YEARLY\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n" + events.join("") + "END:VCALENDAR\r\n" }
+def feed = ics(
+    vevent("""
+        DTSTART;TZID=America/New_York:20261228T090000
+        DTEND;TZID=America/New_York:20261228T100000
+        UID:one
+        SUMMARY:Dentist\\, with a very long
+          name
+        LOCATION:5 Main St\\nFloor 2
+        BEGIN:VALARM
+        DESCRIPTION:Not the title
+        SUMMARY:Nor this
+        END:VALARM"""),
+    vevent("DTSTART:20190101T090000Z\nDTEND:20190101T100000Z\nUID:old\nSUMMARY:Long ago"),
+    vevent("DTSTART:20190101T090000Z\nDTEND:20190101T100000Z\nRRULE:FREQ=WEEKLY;UNTIL=20190601T000000Z\nUID:ended\nSUMMARY:Ended series"),
+    vevent("DTSTART;TZID=Europe/London:20190103T090000\nDTEND;TZID=Europe/London:20190103T100000\nRRULE:FREQ=WEEKLY\nEXDATE;TZID=Europe/London:20261231T090000\nUID:weekly\nSUMMARY:Class"),
+    vevent("DTSTART;TZID=Europe/London:20270107T110000\nDTEND;TZID=Europe/London:20270107T120000\nRECURRENCE-ID;TZID=Europe/London:20270107T090000\nUID:weekly\nSUMMARY:Class\\; later"),
+    vevent("DTSTART:20270114T090000Z\nRECURRENCE-ID:20270114T090000Z\nUID:weekly\nSTATUS:CANCELLED\nSUMMARY:Class"),
+    vevent("DTSTART;VALUE=DATE:20270101\nDTEND;VALUE=DATE:20270102\nUID:day\nSUMMARY:שנה"),
+    vevent("DTSTART:20270105T090000Z\nDTEND:20270105T100000Z\nATTENDEE;PARTSTAT=DECLINED;CN=Dana:mailto:dana@example.com\nUID:no\nSUMMARY:Declined"),
+    vevent("DTSTART:20270105T090000Z\nDTEND:20270105T100000Z\nATTENDEE;PARTSTAT=DECLINED;CN=Sam:mailto:sam@example.com\nUID:yes\nSUMMARY:Sam declined"),
+)
+def paste = { String text -> RegHub.settings.calendarLinkInput = text; main.calendarAddFromUi() }
+RegHub.web = { m, verb -> [status: 200, data: new StringReader(feed)] }
+paste("https://calendar.google.com/calendar/embed?src=dana%40example.com")
+check(!RegHub.requests && RegHub.state.calendarError.contains("Secret address"), "a link to the calendar's page is not taken for its address")
+paste("http://192.168.0.5/calendar/ical/x/public/basic.ics")
+check(!RegHub.requests && RegHub.state.calendarError.contains("not a Google"), "only Google Calendar is asked")
+paste(" " + SECRET.replace("https:", "webcal:") + "\n")
+check(RegHub.state.calendars.size() == 1 && !RegHub.state.calendarError && !RegHub.settings.calendarLinkInput, "pasting the secret address connects the calendar")
+paste(SECRET)
+check(RegHub.state.calendars.size() == 1 && !RegHub.state.calendarError, "pasting it again changes nothing")
+RegHub.params = [:]
+main.calendarGet()
+def feedData = reply()
+def titles = feedData.events.c1.collect { it.t }
+check(!RegHub.rendered.data.contains("private-"), "the secret address is not sent to tablets")
+check(feedData.calendars[0].name == "dana" && feedData.from == 20250101 && feedData.to == 20271231 && feedData.tz == "America/New_York", "the calendar's name is sent without the rest of the email address")
+check(titles == ["Dentist, with a very long name", "Class", "Class; later", null, "שנה", "Sam declined"], "old, ended and declined events stay out: " + titles)
+check(feedData.events.c1[0] == [s: "20261228T090000", z: "America/New_York", e: "20261228T100000", t: titles[0], l: "5 Main St Floor 2"], "an event is sent whole, without its alarm: " + feedData.events.c1[0])
+check(feedData.events.c1[1].r == "FREQ=WEEKLY" && feedData.events.c1[1].x == ["20261231T090000"] && feedData.events.c1[1].u == feedData.events.c1[2].u && feedData.events.c1[2].i == "20270107T090000", "a changed time belongs to its series")
+check(feedData.events.c1[3] == [u: feedData.events.c1[1].u, i: "20270114T090000Z", k: 1], "so does a cancelled one: " + feedData.events.c1[3])
+RegHub.params = [rev: feedData.rev]
+main.calendarGet()
+check(reply().same == true && !reply().events && !RegHub.asked, "nothing is sent or asked again when nothing changed")
+RegHub.settings.calendarName_c1 = "Family"
+main.calendarGet()
+check(reply().calendars[0].name == "Family", "a calendar can be renamed")
+RegHub.clock += 16 * 60000L
+main.calendarGet()
+check(RegHub.asked.size() == 1 && RegHub.asked[0].uri == SECRET && reply().wait == true, "after 15 minutes Google is asked again, in the background")
+main.calendarGet()
+check(RegHub.asked.size() == 1, "and only once while it has not answered")
+main.calendarArrived([status: 404], [id: "c1"])
+RegHub.params = [:]
+main.calendarGet()
+check(reply().events.c1.size() == 6 && reply().calendars[0].error.contains("reset"), "events stay when the address stops working, with the reason")
+RegHub.clock += 16 * 60000L
+main.calendarGet()
+main.calendarArrived([status: 200, data: ics((1..3000).collect { vevent("DTSTART;VALUE=DATE:20270101\nUID:n${it}\nSUMMARY:Event number ${it} with a title of ordinary length") } as String[])], [id: "c1"])
+int part = 0, parts = 0, total = 0, widest = 0
+while (parts < 20) {
+    RegHub.params = part ? [part: part.toString()] : [:]
+    main.calendarGet()
+    widest = Math.max(widest, RegHub.rendered.data.toString().getBytes("UTF-8").length)
+    parts++
+    total += reply().events.c1.size()
+    if (!reply().next) break
+    part = reply().next
+}
+check(total == 3000 && parts > 1 && widest < 100000 && !reply().calendars[0].error, "a large calendar is sent in parts that fit the Cloud link: ${total} in ${parts}, up to ${widest}")
+main.calendarRemoveFromUi("c1")
+RegHub.params = [:]
+main.calendarGet()
+check(!RegHub.state.calendars && reply().calendars == [] && reply().events == [:], "a calendar can be removed")
 
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"

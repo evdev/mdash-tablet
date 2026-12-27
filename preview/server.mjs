@@ -3,6 +3,7 @@
 // against fake /data without a hub. Generates ~130 lights across several rooms.
 // Run:  node preview/server.mjs   then open http://localhost:4321/
 
+import { sampleCalendars } from "./calendar-sample.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -326,7 +327,7 @@ function buildMockData(count) {
   return { config: { pollIntervalMs: 5000, useWebSocket: false, dashboardName: "mDash Tablet", tempScale: "F", lat: 40.71, lon: -74.01, saver: null, defaultTab: "lights", roomOrder: [], navOrder: [], cameraOrder: [], thermostatOrder: [], roomCards: {}, favorites: [1, 5, 1001, 2103, 2201, 5101], favoriteSizes: {}, htmlSizes: {}, htmlZooms: {}, htmlTitles: {}, embedCards: [], timeCards: [], notificationCards: [], favoritesLayout: [] }, htmlTiles: mockHtmlTilesCatalog(), rooms, devices, outlets: [
     { i: 601, n: "Kitchen Outlet", r: 2, s: 1 },
     { i: 602, n: "Office Outlet", r: 4, s: 0 },
-  ], thermostats, tempSensors, sensors, valves, locks, garageDoors, music, cameras, windowShades, ceilingFans, hubModes: ["Day", "Evening", "Night", "Away"], currentHubMode: "Day", hsmStatus: "disarmed", hsmAlert: "none", hsmAlertDesc: "", hsmEnabled: true, hsmPinEnabled: true, hsmPinRequired: true, thermostatsPopupEnabled: true, hiddenTabs: [], outletsSeparateTab: false, roomClimateEnabled: true, schedulerEnabled: true, schedUse24Hour: false, hubTimeZone: (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Denver"), hubNow: Date.now(), triggersEnabled: true, alertsArmed: true, alertsArmSwitchId: 9100, triggerSourceIds: [101, 201], triggerActions: [], unlockPinEnabled: true, unlockPinRequired: true, dashboardPasswordEnabled: false, dashboardPasswordRequired: false, scenes: [{ id: 1, n: "Good Morning" }, { id: 2, n: "Movie Time" }, { id: 3, n: "Good Night" }, { id: 4, n: "Away" }], schedules: [], sunTimes: mockSunTimes(), notifications: [], tileNotifications: [], notificationDeviceIds: [9001], tileNotificationDeviceIds: [9002] };
+  ], thermostats, tempSensors, sensors, valves, locks, garageDoors, music, cameras, windowShades, ceilingFans, hubModes: ["Day", "Evening", "Night", "Away"], currentHubMode: "Day", hsmStatus: "disarmed", hsmAlert: "none", hsmAlertDesc: "", hsmEnabled: true, hsmPinEnabled: true, hsmPinRequired: true, thermostatsPopupEnabled: true, hiddenTabs: [], calendars: 3, outletsSeparateTab: false, roomClimateEnabled: true, schedulerEnabled: true, schedUse24Hour: false, hubTimeZone: (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Denver"), hubNow: Date.now(), triggersEnabled: true, alertsArmed: true, alertsArmSwitchId: 9100, triggerSourceIds: [101, 201], triggerActions: [], unlockPinEnabled: true, unlockPinRequired: true, dashboardPasswordEnabled: false, dashboardPasswordRequired: false, scenes: [{ id: 1, n: "Good Morning" }, { id: 2, n: "Movie Time" }, { id: 3, n: "Good Night" }, { id: 4, n: "Away" }], schedules: [], sunTimes: mockSunTimes(), notifications: [], tileNotifications: [], notificationDeviceIds: [9001], tileNotificationDeviceIds: [9002] };
 }
 
 function tstatOstateForMode(tm) {
@@ -1201,6 +1202,26 @@ const server = createServer(async (req, res) => {
     if (ok) state.config.saver = body.saver;
     res.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
     return res.end(JSON.stringify(ok ? { ok } : { ok, error: "missing screensaver" }));
+  }
+  if (p === "/calendar") {
+    if (!requireDashAuth(res, url, null)) return;
+    const { rev = "sample", ...sample } = state.calendar || sampleCalendars();
+    const ids = sample.calendars.slice(0, state.calendars).map((c) => c.id);
+    const now = rev + ids.length;
+    const body = url.searchParams.get("rev") === now ? { ok: true, rev: now, wait: false, same: true } : {
+      ok: true, rev: now, wait: false, ...sample, calendars: sample.calendars.slice(0, state.calendars),
+      events: Object.fromEntries(Object.entries(sample.events).filter(([id]) => ids.includes(id))),
+    };
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(body));
+  }
+  // Tests give their own calendars: { count, calendar }
+  if (p === "/__preview/calendar" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    if (body?.count != null) state.calendars = body.count;
+    state.calendar = body?.calendar || null;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end('{"ok":true}');
   }
   if (p === "/saver/photos") {
     if (!requireDashAuth(res, url, null)) return;
