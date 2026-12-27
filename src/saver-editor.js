@@ -212,6 +212,9 @@
     { name: "House", bg: "dashboard", widgets: [
       ["clock", [1, 1, 9, 5], [2, 1, 20, 3], {}], ["house", [1, 7, 9, 3], [2, 4, 20, 2], { opts: { facts: ["lights", "mode", "security", "locks", "doors"] } }],
       ["alerts", [11, 1, 12, 9], [2, 7, 20, 4], {}], ["sensors", [1, 11, 22, 4], [2, 12, 20, 3], {}]] },
+    { name: "Calendar", bg: "dashboard", widgets: [
+      ["clock", [0, 1, 7, 5], [2, 1, 20, 3], {}], ["house", [0, 6, 7, 3], [2, 4, 20, 2], {}], ["alerts", [0, 9, 7, 6], [2, 13, 20, 3], {}],
+      ["calendar", [7, 1, 16, 14], [1, 6, 22, 7], { opts: { view: "week" } }]] },
     { name: "Night", bg: "black", bright: 40, when: { time: "hours", from: "22:00", to: "05:30" }, widgets: [
       ["clock", [5, 4, 14, 7], [2, 5, 20, 5], { color: "warm", opts: { weight: "light" } }], ["alerts", [8, 12, 8, 3], [4, 11, 16, 3], { look: "plain", opts: { hideEmpty: true } }]] },
     { name: "Music", bg: "photos", when: { event: "music" }, widgets: [
@@ -752,7 +755,7 @@
     const list = el("div", "saver-ready");
     ed.sideDraws = [];
     for (const t of READY) {
-      if (t.name === "Music" && !M.music.length) continue;
+      if ((t.name === "Music" && !M.music.length) || (t.name === "Calendar" && !M.calendarCount)) continue;
       const s = readyScreen(t);
       const b = button("saver-screen", null, () => addScreen(readyScreen(t)));
       const pic = thumb(s, 138, { sample: true });
@@ -927,6 +930,20 @@
       kids.push(segment("Second line", [["range", "High and low"], ["feels", "Feels like"], ["none", "None"]], o.detail, set("detail")));
     } else if (w.type === "forecast") {
       kids.push(segment("For the next", [["day", "Days"], ["hour", "Hours"]], o.by, set("by")), segment("How many", [3, 4, 5, 6].map((n) => [n, String(n)]), o.days, set("days")));
+    } else if (w.type === "calendar") {
+      const list = M.calendarKit.calendars();
+      if (!M.calendarCount) kids.push(help("Connect your Google Calendar first, in Hubitat: Apps → mDash Tablet → Google Calendar. Then it shows here."));
+      kids.push(choose("Start with", M.calendarKit.VIEWS, o.view, set("view")));
+      if (list.length > 1) {
+        const all = list.map((c) => c.id);
+        kids.push(chips("Calendars", list.map((c) => [c.id, c.name]), (id) => !o.cals.length || o.cals.includes(id), (id, on) => {
+          const now = all.filter((x) => (x === id ? on : !o.cals.length || o.cals.includes(x)));
+          o.cals = now.length === all.length ? [] : now;
+          again();
+          if (!now.length) paintSide(true); // none means all
+        }));
+      }
+      kids.push(help("Tap Day, Week, Month or another view on the calendar itself to change it. That tablet remembers it. A tap anywhere else closes the screensaver."));
     } else if (w.type === "alerts") {
       kids.push(chips("List", S.ALERT_KINDS, (k) => o.kinds.includes(k), (k, on) => { o.kinds = S.ALERT_KINDS.map((x) => x[0]).filter((x) => (x === k ? on : o.kinds.includes(x))); again(); }),
         check("Hide it when there is nothing", o.hideEmpty, set("hideEmpty")),

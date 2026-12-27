@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- **Google Calendar:** Paste a calendar's secret address in the Hubitat app under **Google Calendar**, and it is connected. No Google developer account or sign-in. Up to eight calendars, each with its own color.
+- **Calendar tab:** Day, 4 days, week, month, year and agenda. One tap changes the view, and the tablet remembers it. Tap an event for its details.
+- **Screensaver:** A **Google Calendar** widget with the same views. A tap on a view or an arrow changes the calendar, and a tap anywhere else still closes the screensaver. There is a ready-made **Calendar** screen.
+
 ## 0.3.2
 
 - **Order:** Lights and other devices with a number in their name are listed by that number: Track 1, Track 2, Track 10. This includes choosing devices for a schedule. A room you arranged yourself keeps its order.

@@ -19,6 +19,7 @@
   const TURN_SECONDS = [0, 30, 60, 300, 900];
   const WEATHER_KEEP_MS = 30 * 60 * 1000;
   const PHOTOS_KEEP_MS = 6 * 60 * 60 * 1000;
+  const HOLD_SCREEN_MS = 60 * 1000;
   const SKIP_KEY = "mdt_saver_skip"; // screens this tablet leaves out
   const ALBUM_LINK = /^https:\/\/(photos\.app\.goo\.gl\/[\w-]+|photos\.google\.com\/share\/[\w?=&%-]+)$/;
 
@@ -42,6 +43,7 @@
     weather: { label: "Weather now", w: 7, h: 5, size: () => [230, 120] },
     forecast: { label: "Forecast", w: 10, h: 5, size: (o) => [Math.max(3, o.days) * 72, 128] },
     sun: { label: "Sunrise and sunset", w: 7, h: 4, size: () => [240, 124] },
+    calendar: { label: "Google Calendar", w: 14, h: 11, size: (o, bw, bh, scale) => calendarSize(bw, bh, scale) },
     alerts: { label: "Alerts", w: 8, h: 6, size: () => [300, 190] },
     sensors: { label: "Sensors", w: 10, h: 5, size: (o, bw, bh) => sensorGrid(o, bw, bh).size },
     thermostat: { label: "Thermostat", w: 8, h: 4, size: () => [330, 120] },
@@ -156,6 +158,7 @@
     if (type === "sensors") return { ids: (Array.isArray(o.ids) ? o.ids : pickSensors()).map(Number).filter(Number.isFinite).slice(0, 12) };
     if (type === "thermostat") return { id: o.id === undefined ? Number(M.thermostats[0]?.i ?? 0) || null : o.id == null ? null : Number(o.id) };
     if (type === "house") return { facts: some(o.facts, HOUSE_FACTS.map((f) => f[0]), ["lights", "mode", "security"]) };
+    if (type === "calendar") return { view: oneOf(o.view, M.calendarKit.VIEWS.map((v) => v[0]), "week"), cals: (Array.isArray(o.cals) ? o.cals : []).map(String).slice(0, 8) };
     if (type === "photo") return { album: fromAlbum(o.album, albums), every: oneOf(Number(o.every), PHOTO_SECONDS, 0), fit: oneOf(o.fit, ["fill", "whole"], "fill"), motion: !!o.motion };
     return {};
   }
@@ -489,6 +492,12 @@
     return [Math.max(60, ...lines.map((l) => ruler.measureText(l).width)) * 1.04 + 24, lines.length * 31 + 16];
   }
 
+  // A calendar shows more in a bigger box. scale: how large the board is drawn, 1 on the real screen.
+  function calendarSize(bw, bh, scale) {
+    const zoom = scale * Math.max(1, Math.min(bw / scale / 640, bh / scale / 430));
+    return [bw / zoom, bh / zoom];
+  }
+
   const empty = (text) => el("div", "saver-card saver-empty", text);
   const hourText = (ms, minutes) => new Date(ms).toLocaleTimeString([], {
     hour: "numeric", ...(minutes ? { minute: "2-digit" } : {}), timeZone: hubClockZone() || undefined, ...(browserHour24() ? { hourCycle: "h23", minute: "2-digit" } : { hour12: true }),
@@ -591,6 +600,17 @@
         times.append(el("span", "", "↑ " + hourText(s.rise, true)), el("span", "", "↓ " + hourText(s.set, true)));
         card.replaceChildren(arc, times);
       } };
+    },
+    calendar(w, ctx, { screen, kind }) {
+      const live = kind === "live";
+      const card = el("div", "saver-card saver-calendar");
+      const calendar = M.calendarKit.makeCalendar({
+        key: live ? screen.id + "." + screen.widgets.filter((x) => x.type === "calendar").indexOf(w) : null,
+        view: w.opts.view, cals: w.opts.cals, now: () => nowMs(ctx),
+        onTouch: () => { if (live) holdUntil = Date.now() + HOLD_SCREEN_MS; },
+      });
+      card.appendChild(calendar.el);
+      return { el: card, idle: () => !M.calendarCount, update: calendar.update, place: (bw, bh, size) => calendar.place(size[0] - 24, size[1] - 20) };
     },
     alerts(w, ctx) {
       const card = el("div", "saver-card saver-list");
@@ -702,6 +722,7 @@
   // A board shows one screen of a design. kind: "live", "edit" (everything visible),
   // "try" (live, but for the time and events in ctx) or "thumb" (small and still).
   const boards = new Set();
+  let holdUntil = 0; // someone is using the calendar on this screen, so the next one waits
 
   function makeBoard(c, screen, kind, ctx = {}) {
     const root = el("div", "saver-board" + (kind === "live" || kind === "try" ? " is-live" : ""));
@@ -727,7 +748,7 @@
     for (const w of screen.widgets) {
       const box = el("div", "saver-widget saver-widget--" + w.type + " saver-look-" + w.look + " saver-color-" + w.color);
       box.dataset.id = w.id;
-      const part = w.type === "photo" ? photoFrame(c, { ...w.opts, startAt: parts.length * 7 + 7, thumb }) : DRAW[w.type](w, ctx);
+      const part = w.type === "photo" ? photoFrame(c, { ...w.opts, startAt: parts.length * 7 + 7, thumb }) : DRAW[w.type](w, ctx, { screen, kind });
       const fit = el("div", "saver-fit");
       fit.appendChild(part.el);
       box.appendChild(fit);
@@ -746,9 +767,9 @@
           if (!WIDGETS[w.type].size || !stage.clientWidth) continue;
           const bw = (w.w / COLS) * stage.clientWidth - 12;
           const bh = (w.h / ROWS) * stage.clientHeight - 12;
-          const size = WIDGETS[w.type].size(w.opts, bw, bh);
-          part.place?.(bw, bh);
+          const size = WIDGETS[w.type].size(w.opts, bw, bh, stage.clientWidth / window.innerWidth);
           fit.style.zoom = String(Math.max(0.2, Math.min(bw / size[0], bh / size[1])));
+          part.place?.(bw, bh, size);
         }
       },
       update() {
@@ -783,7 +804,7 @@
       get board() { return board; },
       choose() {
         const screen = currentScreen(c, ctx, skip());
-        if (board?.screen === screen) return;
+        if (board?.screen === screen || (board && kind === "live" && Date.now() < holdUntil)) return;
         const old = board;
         board = makeBoard(c, screen, kind, ctx);
         board.el.classList.add("saver-layer");
@@ -849,6 +870,7 @@
     if (!saver) return;
     const { el: root, player } = saver;
     saver = null;
+    holdUntil = 0;
     layout.saver = false;
     document.documentElement.classList.remove("saver-on");
     // It keeps catching touches while it fades, so the second tap of a double tap does not

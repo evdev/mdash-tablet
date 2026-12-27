@@ -17,6 +17,8 @@ same hub. The hub serves everything itself.
 - **Your own screensaver.** Clock, weather, alerts, sensors, music, photos and more, placed where
   you want them, on screens that change with the time of day, the hub mode and what is happening.
   One tap dismisses it.
+- **Google Calendar.** By day, 4 days, week, month, year or agenda, in a tab and on the screensaver.
+  One tap changes the view.
 - **Copies your phone dashboard.** Devices, favorites, room order, triggers and options
   come over in one step.
 
@@ -73,6 +75,24 @@ Copying the settings also shares the schedules. To share them without copying an
 Copying and sharing use two pages that the hub's own interface uses (`/hub2/appsList` and
 `/installedapp/statusJson`). Hubitat does not document them, so an update could change them.
 
+## Google Calendar
+
+1. On a computer, open [Google Calendar settings](https://calendar.google.com/calendar/r/settings) and choose your
+   calendar under **Settings for my calendars**.
+2. Scroll to **Integrate calendar** and copy **Secret address in iCal format**.
+3. In Hubitat, open **Apps → mDash Tablet → Google Calendar** and paste it.
+
+The **Calendar** tab appears within a few seconds. For the screensaver, add the **Google Calendar** widget
+or the ready-made **Calendar** screen. Repeat the steps for more calendars, up to eight.
+
+- Tap **Day**, **4 days**, **Week**, **Month**, **Year** or **Agenda** on the calendar to change it. Each tablet remembers
+  its choice. On the screensaver, a tap anywhere else goes back to the dashboard.
+- It is read only, and shows last year to next year. The hub asks Google for changes every 15 minutes while a
+  calendar is on a screen.
+- The secret address stays on the hub. Tablets get the events. Anyone who can open the dashboard can see them.
+- Invitations you declined stay out. Google Tasks are not in this address, so they do not show.
+- If you reset the address in Google, remove the calendar and paste the new one. Work and school accounts may not offer one.
+
 ## Arranging a room
 
 Open a room, then its **⋮** menu, then **Reorder/Resize**. Hold a card and drag it anywhere in
@@ -123,6 +143,7 @@ browser. Browsers do not let a page on a local `http` address do it.
 npm install
 npm run preview        # http://localhost:4321 with sample devices
 npm run build          # writes dist/ and hubitat/packageManifest.json
+npm run verify:calendar  # after a build: repeats, time zones and the calendar on screen (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)
 ```
 
@@ -132,6 +153,7 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | `src/app-pre.js`, `src/app.js` | Views and device controls, shared history with mDash. Split into files at the `__MLD_SPLIT*` markers |
 | `src/tablet.js`, `src/tablet.css` | Panes, side menu, room view and house drawer |
 | `src/cards.js` | The cards of a room: sizes, order, moving and resizing |
+| `src/calendar-core.js`, `src/calendar.js` | Google Calendar: repeats and time zones, and its views |
 | `src/saver.js`, `src/saver-editor.js` | Screensaver, and its designer |
 | `preview/` | Preview server and the `verify:*` checks |
 

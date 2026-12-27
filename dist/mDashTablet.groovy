@@ -1,4 +1,4 @@
-// mDash Tablet v0.3.2
+// mDash Tablet v0.4.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -16,7 +16,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.3.2"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.4.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -32,6 +32,7 @@ import groovy.transform.Field
 @Field private static Map POLL_ROOM_MAPS = new java.util.concurrent.ConcurrentHashMap()
 @Field private static final long DEVICE_FACT_CACHE_TTL = 30000L
 @Field private static Map SAVER_PHOTO_CACHE = new java.util.concurrent.ConcurrentHashMap()
+@Field private static Map CALENDAR_CACHE = new java.util.concurrent.ConcurrentHashMap()
 
 definition(
     name: "mDash Tablet",
@@ -54,6 +55,7 @@ preferences {
 def mainPage() {
     if (!state.accessToken) { createAccessToken() }
     try { clearLocalFileNameCache() } catch (e) {}
+    try { calendarAddFromUi() } catch (e) { log.warn "mDash Tablet: calendar not added: ${e.message ?: e}" }
     def assetsOk = assetsPresent()
     def localUrl = dashboardUrl(true)
     def cloudUrl = dashboardUrl(false)
@@ -84,7 +86,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.3.2 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.4.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -335,9 +337,29 @@ def mainPage() {
             input "fansTabEnabled", "bool", title: "Fans tab", defaultValue: true
             input "locksTabEnabled", "bool", title: "Locks tab (with garage doors)", defaultValue: true
             input "sensorsTabEnabled", "bool", title: "Sensors tab", defaultValue: true
+            input "calendarTabEnabled", "bool", title: "Calendar tab (when a Google Calendar is connected)", defaultValue: true
         }
         section("Screensaver") {
             paragraph "<small>Design it on the tablet: <b>Menu → Screensaver</b>. It is saved here, so every tablet that uses this dashboard shows it.</small>"
+        }
+        section(calendarList() ? "Google Calendar (${calendarList().size()})".toString() : "Google Calendar", hideable: true, hidden: calendarSectionCollapsed()) {
+            for (cal in calendarList()) {
+                def got = CALENDAR_CACHE.get(calendarKey(cal))
+                if (got?.error) paragraph mldCallout("danger", calendarName(cal), htmlEsc(got.error.toString()))
+                else paragraph mldCallout("success", calendarName(cal), got?.events != null ? "Connected. ${got.events.size()} events from last year to next year.".toString() : "Connected.")
+                input "calendarName_${cal.id}".toString(), "text", title: "Name on the tablet", required: false, defaultValue: calendarName(cal), submitOnChange: true
+                input name: "btnCalendarRemove_${cal.id}".toString(), type: "button", title: "Remove ${calendarName(cal)}".toString()
+            }
+            paragraph mldStepList([
+                "On a computer, open <a href='https://calendar.google.com/calendar/r/settings' target='_blank'>Google Calendar settings</a> and choose your calendar on the left, under <b>Settings for my calendars</b>.",
+                "Scroll to <b>Integrate calendar</b> and copy <b>Secret address in iCal format</b>.",
+                "Paste it here and click outside the box."
+            ])
+            if (state.calendarError) paragraph mldCallout("danger", "Not added", htmlEsc(state.calendarError.toString()))
+            if (calendarList().size() < maxCalendars()) {
+                input "calendarLinkInput", "text", title: calendarList() ? "Add another calendar" : "Secret address in iCal format", required: false, submitOnChange: true
+            }
+            paragraph "<small>Read only: nothing in your calendar can be changed from the tablet. The address stays on this hub and is not sent to tablets. Anyone who can open the dashboard can see the events. A work or school account may not offer this address.</small>"
         }
         section("Dashboard options") {
             input "dashboardName", "string", title: "Dashboard name", defaultValue: "mDash Tablet", required: false
@@ -353,6 +375,7 @@ def mainPage() {
                     ["blinds": "Blinds"],
                     ["fans": "Fans"],
                     ["outlets": "Outlets"],
+                    ["calendar": "Calendar"],
                     ["scheduling": "Scheduler"],
                     ["synagogue": "Synagogue"]
                 ],
@@ -676,6 +699,8 @@ def appButtonHandler(btn) {
     } else if (btn?.toString()?.startsWith("btnTrigEdit_")) {
         def rid = btn.toString().substring("btnTrigEdit_".length())
         triggerBeginEdit(rid)
+    } else if (btn?.toString()?.startsWith("btnCalendarRemove_")) {
+        calendarRemoveFromUi(btn.toString().substring("btnCalendarRemove_".length()))
     } else if (btn?.toString()?.startsWith("btnTrigDel_")) {
         def rid = btn.toString().substring("btnTrigDel_".length())
         triggerDeleteRule(rid)
@@ -1652,6 +1677,7 @@ mappings {
     path("/schedules/test") { action: [POST: "schedulesTest"] }
     path("/saver") { action: [POST: "saveSaver"] }
     path("/saver/photos") { action: [GET: "saverPhotosGet"] }
+    path("/calendar") { action: [GET: "calendarGet"] }
     path("/holidays") { action: [GET: "holidaysGet"] }
     path("/holidays/later") { action: [GET: "holidaysLaterGet"] }
     path("/holidays/save") { action: [POST: "holidaysSave"] }
@@ -1694,7 +1720,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.3.2.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.4.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1829,7 +1855,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.3.2.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.4.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -2172,6 +2198,7 @@ def renderData() {
     out << ",\"hubModePopupEnabled\":" << (hubModePopupEnabled == null ? "true" : (hubModePopupEnabled == true ? "true" : "false"))
     out << ",\"scenesPopupEnabled\":" << (scenesPopupEnabled == null ? "true" : (scenesPopupEnabled == true ? "true" : "false"))
     out << ",\"roomClimateEnabled\":" << (roomClimateEnabled == null ? "true" : (roomClimateEnabled == true ? "true" : "false"))
+    out << ",\"calendars\":" << calendarList().size()
     out << ",\"schedulerEnabled\":" << (schedulerIsEnabled() ? "true" : "false")
     out << ",\"holidaysAvailable\":" << (holidaysAvailable() ? "true" : "false")
     out << ",\"synagogueAvailable\":" << (synagogueAvailable() ? "true" : "false")
@@ -2657,7 +2684,7 @@ def resolvedDashboardName() {
 // Tabs of the side menu that are turned off. A setting nobody touched yet is on.
 def hiddenTabs() {
     def tabs = [lights: lightsTabEnabled, thermostats: thermostatsPopupEnabled, blinds: blindsTabEnabled,
-        fans: fansTabEnabled, locks: locksTabEnabled, sensors: sensorsTabEnabled]
+        fans: fansTabEnabled, locks: locksTabEnabled, sensors: sensorsTabEnabled, calendar: calendarTabEnabled]
     return tabs.findAll { it.value == false }.collect { it.key }
 }
 
@@ -2665,7 +2692,7 @@ def hiddenTabs() {
 def normalizedDefaultTab() {
     def allowed = [
         "lights", "lightsTab", "favorites", "sensors", "thermostats", "music",
-        "cameras", "blinds", "fans", "outlets", "scheduling", "synagogue"
+        "cameras", "blinds", "fans", "outlets", "calendar", "scheduling", "synagogue"
     ] as Set
     def v = defaultTab?.toString()?.trim()
     return (v && allowed.contains(v)) ? v : "lights"
@@ -4410,7 +4437,7 @@ def saveRoomCards() {
 // Nav order (state.navOrder — synced across devices)
 // ---------------------------------------------------------------------------
 def validNavKeySet() {
-    return ["rooms", "lights", "locks", "scenes", "hub-mode", "security", "blinds", "fans", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "synagogue"] as Set
+    return ["rooms", "lights", "locks", "scenes", "hub-mode", "security", "blinds", "fans", "outlets", "scheduling", "sensors", "thermostats", "music", "cameras", "favorites", "calendar", "synagogue"] as Set
 }
 
 def cameraGo2rtcServerBase(dev) {
@@ -6887,6 +6914,309 @@ def saverPhotosGet() {
     }
     if (!cached) return renderJsonNoStore('{"ok":false,"error":"No photos found. Check that the album is shared by link."}', 502)
     return renderJsonNoStore(withAuthJson('{"ok":true,"photos":' + groovy.json.JsonOutput.toJson(cached.photos) + '}'), 200)
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar: each calendar is read from its secret iCal address. The address stays on
+// the hub. A tablet gets the events only, and works out repeats itself.
+// ---------------------------------------------------------------------------
+def maxCalendars() { return 8 }
+// The Cloud link carries about 128 KB per answer, so events are sent in parts.
+def calendarPartBytes() { return 90000 }
+def calendarKeepMs() { return 900000L }
+
+def calendarList() { return state.calendars instanceof List ? state.calendars : [] }
+// Open until a calendar is connected, and for a while after that to show that it worked.
+def calendarSectionCollapsed() {
+    return calendarList() && !state.calendarError && now() - ((state.calendarAddedAt ?: 0) as long) > 600000L
+}
+def calendarKey(cal) { return app.id.toString() + "|" + cal.url }
+
+def calendarName(cal) {
+    def own = settings["calendarName_${cal.id}".toString()]?.toString()?.trim()
+    if (own) return own
+    def name = CALENDAR_CACHE.get(calendarKey(cal))?.name ?: cal.name
+    // A person's main calendar is named after their address.
+    return name?.toString()?.trim()?.replaceAll(/@.*/, "") ?: "Calendar"
+}
+
+// [url: ...] or [error: ...]. Only Google's own calendar files, so a link cannot make the hub call something else.
+def calendarLink(text) {
+    def url = text?.toString()?.trim() ?: ""
+    url = url.replaceFirst(/(?i)^webcal:/, "https:")
+    if (url ==~ /https:\/\/(calendar|www)\.google\.com\/calendar\/ical\/[A-Za-z0-9_.%@+-]+\/(public|private-[A-Za-z0-9]+)\/(basic|full)\.ics/) return [url: url]
+    if (url ==~ /(?i)https?:\/\/(calendar|www)\.google\.com\/.*/) {
+        return [error: "That is a link to the calendar's page. Copy the one under Secret address in iCal format. It ends with basic.ics."]
+    }
+    return [error: "That is not a Google Calendar address. It starts with https://calendar.google.com/calendar/ical/ and ends with basic.ics."]
+}
+
+// Pasting the address is all there is to do, so this runs when the page is shown again after it.
+def calendarAddFromUi() {
+    def text = calendarLinkInput?.toString()?.trim()
+    if (!text) return
+    app.removeSetting("calendarLinkInput")
+    state.remove("calendarError")
+    for (part in text.split(/\s+/)) {
+        def link = calendarLink(part)
+        if (link.error) { state.calendarError = link.error; continue }
+        def cals = calendarList()
+        if (cals.any { it.url == link.url }) continue
+        if (cals.size() >= maxCalendars()) { state.calendarError = "You can add up to ${maxCalendars()} calendars.".toString(); continue }
+        int n = 1
+        while (cals.any { it.id == "c${n}".toString() }) n++
+        def cal = [id: "c${n}".toString(), url: link.url]
+        def problem = null
+        try {
+            httpGet([uri: cal.url, contentType: "text/plain", textParser: true, timeout: 30]) { resp ->
+                problem = calendarStore(cal, resp?.data?.text?.toString())
+            }
+        } catch (e) {
+            problem = calendarProblem(calendarStatusOf(e), e.message)
+        }
+        if (problem) { state.calendarError = problem; continue }
+        cal.name = CALENDAR_CACHE.get(calendarKey(cal)).name
+        state.calendars = cals + [cal]
+        state.calendarAddedAt = now()
+    }
+}
+
+def calendarRemoveFromUi(String id) {
+    calendarList().findAll { it.id == id }.each { CALENDAR_CACHE.remove(calendarKey(it)) }
+    state.calendars = calendarList().findAll { it.id != id }
+    app.removeSetting("calendarName_${id}".toString())
+    state.remove("calendarError")
+}
+
+def calendarStatusOf(e) {
+    try { return (e.response?.status ?: 0) as int } catch (ignored) { return 0 }
+}
+
+def calendarProblem(int status, message) {
+    if (status in [401, 403, 404, 410]) return "Google does not know this address. If it was reset, copy the new one."
+    return "Google Calendar did not answer: ${message ?: 'status ' + status}".toString()
+}
+
+// Keeps what was read. Returns what is wrong, or null.
+def calendarStore(cal, String text) {
+    if (!text?.contains("BEGIN:VCALENDAR")) return "Google did not send a calendar from this address."
+    def me = ""
+    try { me = URLDecoder.decode(cal.url.split("/")[5], "UTF-8").toLowerCase() } catch (e) {}
+    def range = calendarRange()
+    def read = calendarParse(text, me, range.from, range.to)
+    CALENDAR_CACHE.put(calendarKey(cal), [at: now(), tried: now(), name: read.name, events: read.events, rev: read.events.hashCode(), from: range.from])
+    return null
+}
+
+// Last year, this year and next year, as yyyymmdd.
+def calendarRange() {
+    def today = Calendar.getInstance(hubZone())
+    today.setTimeInMillis(now())
+    int year = today.get(Calendar.YEAR)
+    return [from: (year - 1) * 10000 + 101, to: (year + 1) * 10000 + 1231]
+}
+
+def calendarText(String v) {
+    if (v.indexOf("\\") < 0) return v
+    def out = new StringBuilder()
+    for (int i = 0; i < v.length(); i++) {
+        def c = v.substring(i, i + 1)
+        if (c == "\\" && i + 1 < v.length()) {
+            i++
+            c = v.substring(i, i + 1)
+            if (c == "n" || c == "N") c = " "
+        }
+        out.append(c)
+    }
+    return out.toString()
+}
+
+// The day in the first line of an event that starts with name, as yyyymmdd, or 0.
+def calendarDay(String block, String name) {
+    int at = block.indexOf("\n" + name)
+    if (at < 0) return 0
+    int end = block.indexOf("\n", at + 1)
+    def line = block.substring(at + 1, end < 0 ? block.length() : end)
+    def value = line.substring(line.lastIndexOf(":") + 1)
+    return value.length() >= 8 && value.substring(0, 8).isInteger() ? value.substring(0, 8) as int : 0
+}
+
+// Each event becomes a small JSON text: s start, e end, d duration, z and ez their time zones,
+// t title, l place, r repeat rule, x days left out, a days added, u the series it belongs to,
+// i the time in the series that it replaces, k when that time was cancelled.
+def calendarParse(String raw, String me, int from, int to) {
+    def text = raw.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "")
+    def events = []
+    def series = [:]
+    int at = text.indexOf("\nBEGIN:VEVENT")
+    def head = at < 0 ? text : text.substring(0, at)
+    def name = ""
+    head.split("\n").each { if (it.startsWith("X-WR-CALNAME")) name = calendarText(it.substring(it.indexOf(":") + 1)) }
+    while (at >= 0) {
+        int stop = text.indexOf("\nEND:VEVENT", at)
+        if (stop < 0) break
+        def block = text.substring(at + 13, stop)
+        at = text.indexOf("\nBEGIN:VEVENT", stop)
+        boolean repeats = block.indexOf("\nRRULE") >= 0 || block.indexOf("\nRDATE") >= 0
+        int start = calendarDay(block, "DTSTART")
+        if (!start) continue
+        // Most of an old calendar ends here, before the slower part. A day more on both sides covers time zones.
+        int last = Math.max(start, calendarDay(block, "DTEND"))
+        int replaces = calendarDay(block, "RECURRENCE-ID")
+        boolean inRange = start <= to + 1 && (repeats || last >= from - 1)
+        if (!inRange && !(replaces >= from - 1 && replaces <= to + 1)) continue
+        def e = calendarEvent(block, me)
+        if (e.r) {
+            def until = e.r =~ /UNTIL=(\d{8})/
+            if (until.find() && (until.group(1) as int) < from - 1) continue
+        }
+        if (e.k && !e.i) continue
+        if (e.r || e.a || e.i) {
+            def uid = e.u ?: ""
+            if (!series.containsKey(uid)) series[uid] = series.size() + 1
+            e.u = series[uid]
+        } else e.remove("u")
+        if (e.k) e.keySet().retainAll(["u", "i", "iz", "k"])
+        events << groovy.json.JsonOutput.toJson(e)
+    }
+    return [name: name, events: events]
+}
+
+def calendarEvent(String block, String me) {
+    def e = [:]
+    def left = []
+    def added = []
+    boolean inside = false
+    for (line in block.split("\n")) {
+        // An alarm inside the event has a description and times of its own.
+        if (line.startsWith("BEGIN:")) { inside = true; continue }
+        if (line.startsWith("END:")) { inside = false; continue }
+        if (inside) continue
+        int colon = line.indexOf(":")
+        if (colon < 1) continue
+        def key = line.substring(0, colon)
+        int semi = key.indexOf(";")
+        def params = semi < 0 ? "" : key.substring(semi)
+        if (semi > 0) key = key.substring(0, semi)
+        if (key == "ATTENDEE") {
+            if (me && params.contains("PARTSTAT=DECLINED") && line.toLowerCase().endsWith("mailto:" + me)) e.k = 1
+            continue
+        }
+        if (!(key in ["UID", "SUMMARY", "LOCATION", "DTSTART", "DTEND", "DURATION", "RRULE", "EXDATE", "RDATE", "RECURRENCE-ID", "STATUS"])) continue
+        def value = line.substring(colon + 1).trim()
+        def zone = ""
+        int tz = params.indexOf(";TZID=")
+        if (tz >= 0) zone = params.substring(tz + 6).replaceAll(/;.*/, "").replace("\"", "")
+        switch (key) {
+            case "UID": e.u = value; break
+            case "SUMMARY": e.t = calendarText(value); break
+            case "LOCATION": if (value) e.l = calendarText(value).take(160); break
+            case "DTSTART": e.s = value; if (zone) e.z = zone; break
+            case "DTEND": e.e = value; if (zone) e.ez = zone; break
+            case "DURATION": e.d = value; break
+            case "RRULE": e.r = value; break
+            case "EXDATE": value.split(",").each { left << it }; break
+            case "RDATE": value.split(",").each { added << it.replaceAll(/\/.*/, "") }; break
+            case "RECURRENCE-ID": e.i = value; if (zone) e.iz = zone; break
+            case "STATUS": if (value == "CANCELLED") e.k = 1; break
+        }
+    }
+    if (e.ez == e.z) e.remove("ez")
+    if (e.iz == e.z) e.remove("iz")
+    if (left) e.x = left
+    if (added) e.a = added
+    return e
+}
+
+// Asks Google in the background, so a slow answer never holds up a light. Returns true while waiting.
+def calendarRefresh() {
+    boolean waiting = false
+    int from = calendarRange().from
+    for (cal in calendarList()) {
+        def key = calendarKey(cal)
+        def got = CALENDAR_CACHE.get(key)
+        long sinceTry = got?.tried ? now() - (got.tried as long) : Long.MAX_VALUE
+        if (got?.busy && sinceTry < 60000L) { waiting = true; continue }
+        boolean due = got?.from != from || got?.busy || sinceTry > calendarKeepMs()
+        if (!due || sinceTry < 60000L) continue
+        CALENDAR_CACHE.put(key, (got ?: [:]) + [tried: now(), busy: true])
+        try {
+            asynchttpGet("calendarArrived", [uri: cal.url, contentType: "text/plain", timeout: 30], [id: cal.id])
+            waiting = true
+        } catch (e) {
+            calendarFailed(cal, 0, e.message)
+        }
+    }
+    return waiting
+}
+
+def calendarArrived(resp, data) {
+    def cal = calendarList().find { it.id == data?.id }
+    if (!cal) return
+    try {
+        int status = (resp?.status ?: 0) as int
+        if (status != 200) { calendarFailed(cal, status, null); return }
+        def problem = calendarStore(cal, resp.data?.toString())
+        if (problem) calendarFailed(cal, 200, problem)
+    } catch (e) {
+        calendarFailed(cal, 0, e.message)
+    }
+}
+
+// The events read before stay.
+def calendarFailed(cal, int status, message) {
+    def key = calendarKey(cal)
+    def problem = status == 200 ? message : calendarProblem(status, message)
+    CALENDAR_CACHE.put(key, (CALENDAR_CACHE.get(key) ?: [:]) + [tried: now(), busy: false, error: problem])
+    log.warn "mDash Tablet: could not read the calendar ${calendarName(cal)}: ${problem}"
+}
+
+// rev: what the tablet has already. part: how many events it got in the parts before.
+def calendarGet() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def cals = calendarList()
+    boolean waiting = calendarRefresh()
+    def range = calendarRange()
+    def out = new StringBuilder()
+    def about = cals.collect { cal ->
+        def got = CALENDAR_CACHE.get(calendarKey(cal))
+        [id: cal.id, name: calendarName(cal), rev: got?.rev, at: got?.at, error: got?.error]
+    }
+    def rev = about.collect { [it.id, it.name, it.rev, it.error].join("|") }.join(";").hashCode().toString() + "-" + range.from
+    out << '{"ok":true,"rev":' << jsonStr(rev) << ',"wait":' << waiting
+    int skip = 0
+    try { skip = (params?.part ?: 0) as int } catch (e) { skip = 0 }
+    if (params?.rev?.toString() == rev && !skip) {
+        out << ',"same":true}'
+        return renderJsonNoStore(withAuthJson(out.toString()), 200)
+    }
+    out << ',"tz":' << jsonStr(hubTimeZoneId()) << ',"from":' << range.from << ',"to":' << range.to << ',"calendars":['
+    out << about.collect { '{"id":' + jsonStr(it.id) + ',"name":' + jsonStr(it.name) + ',"at":' + (it.at ?: "null") + ',"error":' + jsonStr(it.error) + '}' }.join(",")
+    out << '],"events":{'
+    int index = 0, bytes = 0
+    int next = 0
+    boolean firstCal = true
+    for (cal in cals) {
+        def list = CALENDAR_CACHE.get(calendarKey(cal))?.events ?: []
+        def part = []
+        for (int i = Math.max(0, skip - index); i < list.size() && !next; i++) {
+            int size = list[i].getBytes("UTF-8").length + 1
+            if (bytes && bytes + size > calendarPartBytes()) { next = index + i; break }
+            bytes += size
+            part << list[i]
+        }
+        index += list.size()
+        if (part) {
+            if (!firstCal) out << ","
+            firstCal = false
+            out << jsonStr(cal.id) << ":[" << part.join(",") << "]"
+        }
+        if (next) break
+    }
+    out << "}"
+    if (next) out << ',"next":' << next
+    out << "}"
+    return renderJsonNoStore(withAuthJson(out.toString()), 200)
 }
 
 def pinsMatch(expected, provided) {

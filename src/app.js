@@ -740,6 +740,7 @@
   let playedTriggerToneIds = new Map(); // id -> expiresAt
   let alertToneStop = null;
   let hsmEnabled = false;
+  let calendarCount = 0; // calendars connected in the Hubitat app
   let hsmPinRequired = false;
   let thermostatsPopupEnabled = false;
   let hiddenTabs = []; // views turned off in the Hubitat app
@@ -770,7 +771,7 @@
   const VIEW_LABELS = {
     rooms: "Rooms", room: "Room", lights: "Lights", favorites: "Favorites", outlets: "Outlets", thermostats: "Thermostats",
     blinds: "Blinds", fans: "Fans", locks: "Locks", sensors: "Sensors", music: "Music", cameras: "Cameras",
-    scheduling: "Scheduler", synagogue: "Synagogue",
+    calendar: "Calendar", scheduling: "Scheduler", synagogue: "Synagogue",
     "hub-mode": "Hub mode", security: "Security", scenes: "Scenes",
   };
   const DRAWER_VIEWS = ["hub-mode", "security", "scenes"];
@@ -6232,7 +6233,7 @@
 
   function getDefaultNavOrder() {
     return ["rooms", "lights", "favorites", "thermostats", "blinds", "fans", "outlets", "locks", "sensors", "music", "cameras",
-      "scheduling", "synagogue"];
+      "calendar", "scheduling", "synagogue"];
   }
 
   function getDisplayNavOrder() {
@@ -8374,6 +8375,7 @@
       hsmAlertDesc = d.hsmAlertDesc || "";
     }
     hsmEnabled = !!d.hsmEnabled;
+    calendarCount = Number(d.calendars) || 0;
     hsmPinRequired = !!d.hsmPinRequired;
     thermostatsPopupEnabled = d.thermostatsPopupEnabled !== false;
     hiddenTabs = Array.isArray(d.hiddenTabs) ? d.hiddenTabs : [];
@@ -13477,6 +13479,7 @@
       case "blinds": return windowShades.length > 0;
       case "fans": return ceilingFans.length > 0;
       case "outlets": return outletsSeparateTab && outlets.length > 0;
+      case "calendar": return calendarCount > 0;
       case "scheduling": return schedulerEnabled;
       case "synagogue": return synagogueAvailable;
       case "sensors": {
@@ -13522,6 +13525,7 @@
       case "cameras":
       case "scheduling": void activateDeferredModule(id); break;
       case "synagogue": renderSynagogueView(); break;
+      case "calendar": postCall("renderCalendarView"); break;
       case "room": postCall("renderRoomView"); break;
       case "hub-mode": renderHubModeView(); break;
       case "security": renderSecurityView(); break;
