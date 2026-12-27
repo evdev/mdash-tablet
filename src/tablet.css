@@ -890,3 +890,9 @@ html.saver-on #app { visibility: hidden; }
 .saver-calendar { padding: 10px 12px; overflow: hidden; }
 .saver-board.is-live .saver-widget:not(.is-away) .cal :is(.cal-steps, .cal-views, .cal-body, .cal-detail) { pointer-events: auto; cursor: default; }
 .saver-look-plain .cal-event:not(.is-line), .saver-look-glass .cal-event:not(.is-line) { text-shadow: none; }
+
+/* ---------- cards that open a history ---------- */
+[data-history] { cursor: pointer; -webkit-touch-callout: none; }
+.tstat-history { margin-left: auto; }
+.tstat-history[hidden] { display: none; }
+.tstat-history svg { width: 18px; height: 18px; }

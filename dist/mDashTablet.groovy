@@ -1,12 +1,12 @@
-// mDash Tablet v0.4.0
+// mDash Tablet v0.5.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
 //
 // INSTALL:
 //   1. Paste this file into Apps Code, enable OAuth, Save.
-//   2. Upload the 14 files from dist/upload/ to Settings -> File Manager:
-//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-tablet.css,
+//   2. Upload the 15 files from dist/upload/ to Settings -> File Manager:
+//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-history.js, mdt-tablet.css,
 //        mdt-manifest.webmanifest, mdt-sw.js, mdt-icon-192.b64, mdt-icon-512.b64
 //   3. Apps -> Add User App -> mDash Tablet -> select devices -> Done
 
@@ -16,7 +16,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.4.0"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.5.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -86,7 +86,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.4.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.5.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -101,7 +101,7 @@ def mainPage() {
                 paragraph mldCallout("warning", "Dashboard files missing",
                     "Upload these files via <b>Settings → File Manager</b> (root folder, exact names). " +
                     "Easiest: install/update via <b>Hubitat Package Manager</b>.")
-                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
+                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-history.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
                 if (names) {
                     def mld = names.findAll { it?.contains("mdt-") }
                     paragraph "<small>Files seen on hub: ${mld ? mld.join(', ') : '(none matching mdt-*)'}</small>"
@@ -1350,6 +1350,7 @@ def rewriteDashboardAssetRefsToFileManager(String html) {
         ["src", "app-holiday.js", assetJsHolidayFile()],
         ["src", "app-synagogue.js", assetJsSynagogueFile()],
         ["content", "app-post3.js", assetJsPost3File()],
+        ["content", "app-history.js", assetJsHistoryFile()],
         ["content", "app-holiday.js", assetJsHolidayFile()],
         ["content", "app-synagogue.js", assetJsSynagogueFile()],
     ].each { spec ->
@@ -1379,6 +1380,7 @@ def assetJsPostFile() { return "mdt-app-post.js" }
 def assetJsPost2File() { return "mdt-app-post2.js" }
 def assetJsPost3File() { return "mdt-app-post3.js" }
 def assetJsTabletFile() { return "mdt-tablet.js" }
+def assetJsHistoryFile() { return "mdt-history.js" }
 def assetCssTabletFile() { return "mdt-tablet.css" }
 // Installed by the phone dashboard's optional packages.
 def assetJsHolidayFile() { return "mld-holiday.js" }
@@ -1391,7 +1393,7 @@ def assetIcon512File() { return "mdt-icon-512.b64" }
 def requiredAssetFiles() {
     return [
         assetHtmlFile(), assetCssFile(), assetCssPostFile(), assetJsFile(), assetJsCoreFile(), assetJsPostFile(), assetJsPost2File(), assetJsPost3File(),
-        assetJsTabletFile(), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
+        assetJsTabletFile(), assetJsHistoryFile(), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
     ]
 }
 
@@ -1615,7 +1617,7 @@ def renderPngFromBase64Asset(String b64FileName, String missingMsg) {
 }
 
 def missingAssetHtml() {
-    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these fourteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
+    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these fifteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-history.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
 }
 
 // ---------------------------------------------------------------------------
@@ -1632,6 +1634,7 @@ mappings {
     path("/app-post2.js") { action: [GET: "renderJsPost2"] }
     path("/app-post3.js") { action: [GET: "renderJsPost3"] }
     path("/tablet.js") { action: [GET: "renderJsTablet"] }
+    path("/app-history.js") { action: [GET: "renderJsHistory"] }
     path("/tablet.css") { action: [GET: "renderCssTablet"] }
     path("/app-holiday.js") { action: [GET: "renderJsHoliday"] }
     path("/app-synagogue.js") { action: [GET: "renderJsSynagogue"] }
@@ -1677,6 +1680,7 @@ mappings {
     path("/schedules/test") { action: [POST: "schedulesTest"] }
     path("/saver") { action: [POST: "saveSaver"] }
     path("/saver/photos") { action: [GET: "saverPhotosGet"] }
+    path("/history") { action: [GET: "historyGet"] }
     path("/calendar") { action: [GET: "calendarGet"] }
     path("/holidays") { action: [GET: "holidaysGet"] }
     path("/holidays/later") { action: [GET: "holidaysLaterGet"] }
@@ -1720,7 +1724,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.4.0.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.5.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1736,6 +1740,7 @@ def renderIndex() {
             html = appendAccessToken(html, "src", asset, token)
         }
         html = appendAccessToken(html, "content", "app-post3.js", token)
+        html = appendAccessToken(html, "content", "app-history.js", token)
         html = appendAccessToken(html, "content", "app-holiday.js", token)
         html = appendAccessToken(html, "content", "app-synagogue.js", token)
     }
@@ -1800,6 +1805,13 @@ def renderJsTablet() {
     renderVersionedAsset("application/javascript", js)
 }
 
+// The page asks for this file at the first tap that opens a history, never while it loads.
+def renderJsHistory() {
+    def js = readLocalAsset(assetJsHistoryFile())
+    if (!js) return renderMissingAsset("application/javascript", "console.warn('Upload mdt-history.js to File Manager');")
+    renderVersionedAsset("application/javascript", js)
+}
+
 def renderCssTablet() {
     def css = readLocalAsset(assetCssTabletFile())
     if (!css) return renderMissingAsset("text/css", "/* upload mdt-tablet.css to File Manager */")
@@ -1855,7 +1867,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.4.0.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.5.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -7172,6 +7184,85 @@ def calendarFailed(cal, int status, message) {
 }
 
 // rev: what the tablet has already. part: how many events it got in the parts before.
+// ---------------------------------------------------------------------------
+// /history - what one door, lock or thermostat did since yesterday, read when someone taps it
+// ---------------------------------------------------------------------------
+// The app answers one request at a time, so a long history would hold up the commands behind it.
+// max: the most events read for one tap.
+def historySpec(String kind) {
+    switch (kind) {
+        case "lock": return [list: locks, state: "lock", attrs: ["lock"], max: 200]
+        case "garage": return [list: garageDoors, state: "door", attrs: ["door"], max: 200]
+        case "contact": return [list: contactSensors, state: "contact", attrs: ["contact"], max: 200]
+        case "tstat": return [list: allThermostats(), state: "thermostatOperatingState", max: 500,
+            attrs: ["thermostatOperatingState", "thermostatMode", "heatingSetpoint", "coolingSetpoint", "thermostatFanMode"]]
+    }
+    return null
+}
+
+// events: [time, attribute, value, text], and temps: [time, degrees], oldest first.
+// from: where the history starts. It is later than yesterday when there was too much to read.
+def historyGet() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def kind = params?.kind?.toString()
+    def id = params?.id?.toString()
+    def spec = historySpec(kind)
+    def dev = id ? asDeviceList(spec?.list).find { it?.id?.toString() == id } : null
+    if (dev == null) return renderJsonNoStore('{"ok":false,"error":"unknown device"}', 404)
+    long started = now()
+    def cal = Calendar.getInstance(TimeZone.getTimeZone(hubTimeZoneId()))
+    cal.setTimeInMillis(started)
+    for (field in [Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND]) cal.set(field, 0)
+    long today = cal.getTimeInMillis()
+    cal.add(Calendar.DATE, 1)
+    long tomorrow = cal.getTimeInMillis()
+    cal.add(Calendar.DATE, -2)
+    long from = cal.getTimeInMillis()
+    long yesterday = from
+    def found
+    try {
+        found = asDeviceList(dev.eventsSince(new Date(from), [max: spec.max]))
+    } catch (e) {
+        log.warn "mDash Tablet: no history for ${dev.displayName}: ${e.message ?: e}"
+        return renderJsonNoStore('{"ok":false,"error":"the hub could not read the history"}', 500)
+    }
+    def rows = []
+    for (ev in found) {
+        def at = ev?.date?.time
+        if (at != null) rows << [at: at as long, name: ev.name?.toString(), ev: ev]
+    }
+    rows.sort { it.at }
+    if (rows && found.size() >= spec.max) from = Math.max(from, rows[0].at)
+    def events = []
+    def temps = []
+    long tempAt = 0L
+    def lastTemp = null
+    for (row in rows) {
+        if (row.name == "temperature" && kind == "tstat") {
+            def v = numOrNull(row.ev.value)
+            if (v == "null") continue
+            lastTemp = "[" + row.at + "," + v + "]"
+            // One reading in five minutes draws the same line.
+            if (row.at - tempAt < 300000L) continue
+            tempAt = row.at
+            temps << lastTemp
+            lastTemp = null
+        } else if (spec.attrs.contains(row.name)) {
+            def text = kind == "lock" ? row.ev.descriptionText?.toString() : null
+            if (text && text.length() > 160) text = text.substring(0, 160)
+            events << "[" + row.at + "," + jsonStr(row.name) + "," + jsonStr(row.ev.value) + (text ? "," + jsonStr(text) : "") + "]"
+        }
+    }
+    if (lastTemp) temps << lastTemp
+    def out = new StringBuilder()
+    out << '{"ok":true,"now":' << started << ',"tz":' << jsonStr(hubTimeZoneId())
+    out << ',"yesterday":' << yesterday << ',"today":' << today << ',"tomorrow":' << tomorrow << ',"from":' << from
+    out << ',"state":' << jsonStr(spec.state) << ',"current":' << jsonStr(safeCurrent(dev, spec.state))
+    out << ',"events":[' << events.join(",") << '],"temps":[' << temps.join(",") << ']'
+    out << ',"took":' << (now() - started) << '}'
+    return renderJsonNoStore(withAuthJson(out.toString()), 200)
+}
+
 def calendarGet() {
     if (!guardDashboardAccess()) return renderAuthRequired()
     def cals = calendarList()

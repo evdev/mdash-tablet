@@ -12,6 +12,7 @@ same hub. The hub serves everything itself.
   music and sensors on one page, beside the room list. Arrange and resize its cards as you like.
 - **Or by kind.** Lights, thermostats, blinds, fans, locks, sensors and more have tabs of their own.
   Turn off the ones you do not use under **Side menu** in the Hubitat app.
+- **What happened today.** Tap a door, lock or thermostat to see its day and the day before.
 - **House drawer.** Pull it from the right edge for what needs attention, hub mode,
   security and scenes.
 - **Your own screensaver.** Clock, weather, alerts, sensors, music, photos and more, placed where
@@ -96,6 +97,17 @@ or the ready-made **Calendar** screen. Repeat the steps for more calendars, up t
 - Invitations you declined stay out. Google Tasks are not in this address, so they do not show.
 - If you reset the address in Google, remove the calendar and paste the new one. Work and school accounts may not offer one.
 
+## What happened today
+
+Tap a door sensor, garage door, lock or thermostat, anywhere but on its buttons. You see when it opened, unlocked, heated or
+cooled today and yesterday, and for how long. Drag across the day to read one moment. On a small lock or thermostat
+card a tap already does something, so hold it for half a second instead.
+
+- It comes from the hub's own event log, read once when you tap. How far back it goes depends on the event history size the hub keeps for the
+  device. A device that reports very often may show only part of the time, and the window says so.
+- Locks show who unlocked them when their driver reports it. Anyone who can open the dashboard can see this.
+- The window is a file of its own, `mdt-history.js`, that a tablet loads at the first tap.
+
 ## Arranging a room
 
 Open a room, then its **⋮** menu, then **Reorder/Resize**. Hold a card and drag it anywhere in
@@ -147,6 +159,7 @@ npm install
 npm run preview        # http://localhost:4321 with sample devices
 npm run build          # writes dist/ and hubitat/packageManifest.json
 npm run verify:calendar  # after a build: repeats, time zones and the calendar on screen (needs Playwright)
+npm run verify:history  # after a build: which taps open a history and what it says (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)
 ```
 
@@ -157,6 +170,7 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | `src/tablet.js`, `src/tablet.css` | Panes, side menu, room view and house drawer |
 | `src/cards.js` | The cards of a room: sizes, order, moving and resizing |
 | `src/calendar-core.js`, `src/calendar.js` | Google Calendar: repeats and time zones, and its views |
+| `src/history.js`, `src/history.css` | What a device did today. Built into `mdt-history.js`, which loads at the first tap |
 | `src/saver.js`, `src/saver-editor.js` | Screensaver, and its designer |
 | `preview/` | Preview server and the `verify:*` checks |
 

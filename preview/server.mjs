@@ -4,6 +4,7 @@
 // Run:  node preview/server.mjs   then open http://localhost:4321/
 
 import { sampleCalendars } from "./calendar-sample.mjs";
+import { sampleHistory } from "./history-sample.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -1194,6 +1195,16 @@ const server = createServer(async (req, res) => {
   if (p === "/tablet.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
     return res.end(readDist("mdt-tablet.js"));
+  }
+  if (p === "/app-history.js") {
+    res.writeHead(200, { "Content-Type": "application/javascript" });
+    return res.end(readDist("mdt-history.js"));
+  }
+  if (p === "/history") {
+    if (!requireDashAuth(res, url, null)) return;
+    const body = sampleHistory(state, url.searchParams.get("kind"), Number(url.searchParams.get("id")));
+    res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(body || { ok: false, error: "unknown device" }));
   }
   if (p === "/saver" && req.method === "POST") {
     if (!requireDashAuth(res, url, null)) return;

@@ -13,6 +13,13 @@ class RegDevice {
     boolean hasCapability(String c) { c == "Switch" || attrs.containsKey(c[0].toLowerCase() + c.substring(1)) }
     boolean hasCommand(String c) { true }
     boolean hasAttribute(String a) { attrs.containsKey(a) }
+    List events = []
+    Map asked = null
+    // Newest first, at most max, as on the hub.
+    def eventsSince(Date from, Map options) {
+        asked = [from: from.time, max: options.max]
+        events.findAll { it.date.time >= from.time }.sort { -it.date.time }.take(options.max)
+    }
     def currentState(String a) { attrs.containsKey(a) ? [name: a, value: attrs[a]] : null }
     def setColorTemperature(v) { calls << v }
     def on() { calls << "on"; attrs.switch = "on" }
@@ -460,6 +467,36 @@ main.calendarRemoveFromUi("c1")
 RegHub.params = [:]
 main.calendarGet()
 check(!RegHub.state.calendars && reply().calendars == [] && reply().events == [:], "a calendar can be removed")
+
+// --- What a device did today: read for one device, in one bounded read ---
+def event = { String at, String name, value, String text = null -> [date: new Date(ms(at)), name: name, value: value, descriptionText: text] }
+def historyOf = { Map q -> RegHub.params = q; RegHub.rendered = null; main.historyGet(); reply() }
+startMain("2026-12-27 16:00")
+def front = new RegDevice(id: 7, displayName: "Front Door", attrs: [lock: "locked"])
+def hall = new RegDevice(id: 8, displayName: "Hall", attrs: [thermostatOperatingState: "idle"])
+RegHub.settings.locks = [front]
+RegHub.settings.thermostats = [hall]
+front.events = [event("2026-12-25 09:00", "lock", "unlocked"), event("2026-12-26 22:00", "lock", "locked", 'Front "Door" was locked'), event("2026-12-27 08:00", "battery", 90),
+    event("2026-12-27 08:05", "lock", "unlocked", "Front Door was unlocked by Dana")]
+def was = historyOf(kind: "lock", id: "7")
+check(was.yesterday == ms("2026-12-26 00:00") && was.today == ms("2026-12-27 00:00") && was.tomorrow == ms("2026-12-28 00:00") && was.from == was.yesterday, "the days start at midnight on the hub")
+check(was.events == [[ms("2026-12-26 22:00"), "lock", "locked", 'Front "Door" was locked'], [ms("2026-12-27 08:05"), "lock", "unlocked", "Front Door was unlocked by Dana"]] && was.current == "locked", "a lock sends its changes since yesterday, oldest first: " + was.events)
+check(front.asked == [from: was.yesterday, max: 200] && !front.calls, "one bounded read, and no command")
+hall.events = (0..<600).collect { event("2026-12-27 ${String.format('%02d:%02d', it.intdiv(60), it % 60)}", "temperature", 68 + it % 3) } + [event("2026-12-27 09:30", "thermostatOperatingState", "heating")]
+was = historyOf(kind: "tstat", id: "8")
+check(hall.asked.max == 500 && was.from > was.today && was.temps[0][0] == was.from, "a device that reports all the time is cut short, and says from when")
+check(was.temps.size() < 110 && was.temps[-1][0] == ms("2026-12-27 09:59") && was.events.size() == 1, "its readings are thinned out, up to the last one: " + was.temps.size())
+historyOf(kind: "tstat", id: "7")
+check(RegHub.rendered.status == 404, "only a device chosen as that kind has a history")
+historyOf(kind: "light", id: "5")
+check(RegHub.rendered.status == 404, "and only these kinds")
+RegHub.clock = ms("2027-03-14 12:00")
+was = historyOf(kind: "lock", id: "7")
+check(was.tomorrow - was.today == 23 * 3600000L && was.events == [], "the day the clocks change has its real length")
+RegHub.settings.dashboardPasswordEnabled = true
+RegHub.settings.dashboardPassword = "secret"
+historyOf(kind: "lock", id: "7")
+check(!reply().events && RegHub.rendered.status != 200, "with a dashboard password, nothing is given without it")
 
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"
