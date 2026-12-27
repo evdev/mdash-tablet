@@ -9,6 +9,33 @@ const KINDS = {
 // When something was open or unlocked, in minutes after midnight, and who unlocked it.
 const OPEN = [[432, 3, "Dana"], [487, 6, "Sam"], [742, 14, ""], [965, 2, "Dana"], [1032, 41, "keypad code 3"], [1190, 5, ""]];
 
+// The temperature outside in the preview: coldest before sunrise, warmest in the afternoon.
+export function sampleOutside(ms) {
+  const d = new Date(ms);
+  const h = d.getHours() + d.getMinutes() / 60;
+  return Math.round((34 - 10 * Math.cos(((h - 5) / 24) * 2 * Math.PI) + 1.5 * Math.sin(h * 1.3)) * 10) / 10;
+}
+
+// A house that leaks its warmth, so that the heating runs longer when it is cold outside.
+function sampleRuns(dev, state, from, events, temps) {
+  const cool = String(dev.tm) === "cool";
+  const goal = Number(cool ? dev.csp : dev.hsp);
+  let t = goal;
+  let on = false;
+  let last = null;
+  for (let m = 0; m < 2880; m += 5) {
+    const at = from + m * MINUTE;
+    const target = m % 1440 < 380 || m % 1440 >= 1320 ? goal + (cool ? 3 : -3) : goal;
+    if (target !== last) events.push([at, cool ? "coolingSetpoint" : "heatingSetpoint", String(target)]);
+    last = target;
+    const off = cool ? t - target : target - t;
+    if (on ? off < -0.3 : off > 0.3) { on = !on; events.push([at, state, on ? (cool ? "cooling" : "heating") : "idle"]); }
+    const gain = 0.06 * (sampleOutside(at) + (cool ? 50 : 0) - t);
+    t += (gain + (on ? (cool ? -4 : 4) : 0)) / 12;
+    temps.push([at, Math.round(t * 10) / 10]);
+  }
+}
+
 export function sampleHistory(state, kind, id, now = Date.now()) {
   const spec = KINDS[kind];
   const dev = state[spec?.list]?.find((d) => d.i === id);
@@ -20,18 +47,7 @@ export function sampleHistory(state, kind, id, now = Date.now()) {
   const temps = [];
   for (const start of [yesterday, today]) {
     if (kind === "tstat") {
-      const [runs, setpoint] = String(dev.tm) === "cool" ? ["cooling", "coolingSetpoint"] : ["heating", "heatingSetpoint"];
-      const warm = runs === "heating" ? 1 : -1;
-      for (let m = 0; m < 1440; m += 5) {
-        const at = ((start - yesterday) / MINUTE + m) % 170; // where it is between two starts
-        const on = at < 45;
-        const base = Number(dev.temp) - warm * 2 * (1 - Math.max(0, Math.min(1, (m - 380) / 70, (1440 - m) / 120)));
-        temps.push([start + m * MINUTE, Math.round((base + warm * (on ? at / 25 : 1.8 - (at - 45) / 70)) * 10) / 10]);
-        if (at === 0) events.push([start + m * MINUTE, spec.state, runs]);
-        if (at === 45) events.push([start + m * MINUTE, spec.state, "idle"]);
-      }
-      events.push([start + 381 * MINUTE, setpoint, String(warm > 0 ? dev.hsp : dev.csp)]);
-      events.push([start + 1321 * MINUTE, setpoint, String((warm > 0 ? dev.hsp : dev.csp) - warm * 3)]);
+      if (start === yesterday) sampleRuns(dev, spec.state, yesterday, events, temps);
     } else {
       const [on, off] = kind === "lock" ? ["unlocked", "locked"] : ["open", "closed"];
       const text = (v, who) => (kind === "lock" ? [`${dev.n} was ${v}${who ? " by " + who : " [physical]"}`] : []);
@@ -45,9 +61,5 @@ export function sampleHistory(state, kind, id, now = Date.now()) {
   const before = past(events);
   const last = before.filter((e) => e[1] === spec.state).pop();
   if (last && last[2] !== current) before.push([now - 4 * MINUTE, spec.state, current]);
-  // The last reading is the temperature on the card.
-  const shown = past(temps);
-  const off = shown.length ? Number(dev.temp) - shown[shown.length - 1][1] : 0;
-  for (const t of shown) t[1] = Math.round((t[1] + off) * 10) / 10;
-  return { ok: true, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, yesterday, today, tomorrow, from: yesterday, rise: today + 440 * MINUTE, set: today + 995 * MINUTE, state: spec.state, current, events: before, temps: shown, took: 20 };
+  return { ok: true, now, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, yesterday, today, tomorrow, from: yesterday, rise: today + 440 * MINUTE, set: today + 995 * MINUTE, state: spec.state, current, events: before, temps: past(temps), took: 20 };
 }

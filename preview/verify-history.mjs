@@ -129,7 +129,13 @@ async function words() {
   const at = (h, m = 0) => today + h * H + m * 60000;
   const frame = { ok: true, now: at(16), tz: "America/New_York", yesterday: today - 24 * H, today, tomorrow: today + 24 * H, from: today - 24 * H, temps: [] };
   let answer = null;
-  const page = await open({ left: "locks", right: "thermostats" }, (page) => page.route(/\/history\?/, (r) => (answer ? r.fulfill({ json: answer }) : r.fulfill({ status: 500, json: { ok: false } }))));
+  // The weather: 30 degrees at midnight and one more every hour.
+  const asked = [];
+  let sky = { time: Array.from({ length: 96 }, (_, i) => today / 1000 + (i - 24) * 3600), temperature_2m: Array.from({ length: 96 }, (_, i) => 30 + ((i + 24) % 48) % 24) };
+  const page = await open({ left: "locks", right: "thermostats" }, async (page) => {
+    await page.route(/\/history\?/, (r) => (answer ? r.fulfill({ json: answer }) : r.fulfill({ status: 500, json: { ok: false } })));
+    await page.route("**/api.open-meteo.com/**", (r) => { asked.push(new URL(r.request().url()).searchParams); return sky ? r.fulfill({ json: { hourly: sky } }) : r.abort(); });
+  });
   const lock = page.locator('.pane[data-view="locks"] .quick-lock-row', { hasText: "Front Door" }).first().locator(".quick-fav-name");
   const lines = () => page.locator(".hist-list li").evaluateAll((l) => l.filter((x) => x.dataset.at).map((x) => [...x.children].map((c) => c.textContent).filter(Boolean).join("|")));
 
@@ -171,8 +177,8 @@ async function words() {
   await page.waitForSelector(".hist-piece");
   await page.locator(".hist-piece").first().click();
   check(await page.locator(".hist-piece").count() === 1 && (await flat(".hist-tip")).includes("3 times, 3 min"), "openings too close to draw apart share a piece that counts them");
-  const sky = await page.locator(".hist-known").evaluateAll((l) => l.map((n) => [parseFloat(getComputedStyle(n).backgroundSize), n.closest(".hist-ribbon").clientWidth, getComputedStyle(n).backgroundImage.includes("gradient")]));
-  check(sky.length === 2 && sky.every(([a, b, c]) => c && Math.abs(a - b) <= 1), "night and day are drawn over the whole clock, also for a day that is not over: " + sky);
+  const bands = await page.locator(".hist-known").evaluateAll((l) => l.map((n) => [parseFloat(getComputedStyle(n).backgroundSize), n.closest(".hist-ribbon").clientWidth, getComputedStyle(n).backgroundImage.includes("gradient")]));
+  check(bands.length === 2 && bands.every(([a, b, c]) => c && Math.abs(a - b) <= 1), "night and day are drawn over the whole clock, also for a day that is not over: " + bands);
   await page.setViewportSize({ width: 800, height: 1100 });
   await page.waitForFunction(() => { const [g, s] = [".hist-graph", ".hist-side"].map((q) => document.querySelector(q).getBoundingClientRect()); return s.top >= g.bottom; });
   check(await page.locator(".hist-panel").evaluate((n) => n.scrollWidth <= n.clientWidth), "an upright tablet gets the list under the graph");
@@ -185,15 +191,37 @@ async function words() {
   ] };
   await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
   await page.waitForSelector(".hist-line");
-  check((await page.locator(".hist-key").innerText()).replace(/\s+/g, " ").startsWith("Heating 3 h 28 min"), "a thermostat adds up its heating: " + await page.locator(".hist-key").innerText());
-  check((await page.locator(".hist-word").allInnerTexts()).sort().join() === "65.5°,70°,Target 70°", "the graph names its high, its low and its target: " + await page.locator(".hist-word").allInnerTexts());
+  const titles = async () => (await page.locator(".hist-title").allTextContents()).join(" / ");
+  await page.waitForSelector(".hist-air");
+  check(await titles() === "Inside / Heating 3 h 28 min today, none yesterday / Outside", "a thermostat shows inside, its heating and outside: " + await titles());
+  check(asked.length === 1 && asked[0].get("latitude") === "40.71" && asked[0].get("temperature_unit") === "fahrenheit", "the weather is asked for once, only for a thermostat");
+  check((await page.locator(".hist-word").allInnerTexts()).sort().join() === "30°,53°,65.5°,70°,Forecast,Target 70°", "the graphs name their highs and lows, the target and the forecast: " + (await page.locator(".hist-word").allInnerTexts()).sort());
+  const hours = await page.locator(".hist-hours").evaluateAll((l) => l.map((n) => Number(n.getAttribute("height"))));
+  check(hours.length === 4 && Math.abs(hours[0] / hours[1] - 58 / 60) < 0.01 && Math.abs(hours[3] / hours[1] - 0.5) < 0.01, "each hour's bar is as tall as the time it ran: " + hours);
   check((await lines()).slice(0, 4).join(" / ") === "3:30 PM|Heating|30 min so far / 12:00 PM|Mode set to auto / 6:02 AM|Heating|2 h 58 min / 6:01 AM|Heat set to 70°", "setpoint steps are one change: " + (await lines()).join(" / "));
   check((await page.locator(".hist-side").innerText()).includes("only the time from 2:00 AM"), "a history cut short says where it starts");
   const plot = await page.locator(".hist-plot").boundingBox();
   await page.mouse.move(plot.x + plot.width * (7 / 24), plot.y + 40);
   const read = await flat(".hist-tip");
-  check(/^(6:5\d|7:0\d) AM\|65.5°, heating, target 70°$/.test(read), "pointing at the day reads that moment: " + read);
+  check(/^(6:5\d|7:0\d) AM\|Inside 67(\.\d)?°, heating, target 70°\|Outside 37°$/.test(read), "pointing at the day reads all three at that moment: " + read);
+  await page.mouse.move(plot.x + plot.width * (20 / 24), plot.y + 40);
+  check(/^(7:5\d|8:0\d) PM\|Outside 50° expected$/.test(await flat(".hist-tip")), "and later today only what is expected outside: " + await flat(".hist-tip"));
   check((await page.locator(".hist-list .hist-none").last().innerText()).includes("no longer has this day"), "a day that was not read says so");
+  await shut(page);
+  await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
+  await page.waitForSelector(".hist-air");
+  check(asked.length === 1, "a second look uses the same weather");
+  await shut(page);
+  await page.evaluate(() => { __MLD.housePlace().lat = null; });
+  await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
+  await page.waitForSelector(".hist-line");
+  check((await titles()).endsWith("set the hub's location in Hubitat.") && !(await page.locator(".hist-air").count()) && asked.length === 1, "without a location the other graphs stay: " + await titles());
+  await shut(page);
+  sky = null;
+  await page.evaluate(() => { __MLD.housePlace().lat = 1; });
+  await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
+  await page.waitForFunction(() => /not available/.test(document.querySelector(".hist-popup")?.textContent));
+  check(await page.locator(".hist-line").count() > 0, "nor does a weather service that fails take them away");
   check(!page.errors.length, "no page errors in the window: " + page.errors.join("; "));
   await page.context().close();
 }

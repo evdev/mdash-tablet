@@ -2,7 +2,7 @@
 
 ## 0.5.0
 
-- **What happened today:** Tap a door, garage door, lock or thermostat to see when it opened, unlocked, heated or cooled today and yesterday, for how long, and who unlocked it when the lock reports that. Thermostats also show how the temperature moved. On a small lock or thermostat card, hold it instead. A thermostat's controls have a button for it too.
+- **What happened today:** Tap a door, garage door, lock or thermostat to see when it opened, unlocked, heated or cooled today and yesterday, for how long, and who unlocked it when the lock reports that. Thermostats show the temperature inside, how long they ran in each hour, and the temperature outside. On a small lock or thermostat card, hold it instead. A thermostat's controls have a button for it too.
 - The hub is asked for a history only when you tap, for that one device. The dashboard loads and refreshes as before.
 
 ## 0.4.0

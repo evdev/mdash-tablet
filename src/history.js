@@ -166,6 +166,7 @@
 
   async function load(win) {
     win.body.replaceChildren(el("div", "hist-note", "Reading the history…"));
+    if (win.kindName === "tstat" && !win.outside?.list) void loadOutside(win);
     try {
       const d = await M.getJson("history?kind=" + win.kindName + "&id=" + win.id, 0, 20000);
       if (open !== win) return;
@@ -399,10 +400,48 @@
     return steps.map(([a, b, v]) => [Math.max(a, day.from), Math.min(b, day.to), v]).filter(([a, b]) => b > a);
   }
 
-  // Thermostats: today's temperature, in the colour of what the system was doing, over yesterday's.
+  // ---------- the weather outside ----------
+  // From Open-Meteo, like the screensaver's, and only when a thermostat's history is opened.
+  const OUTSIDE_KEEP_MS = 30 * MINUTE;
+  let outside = null; // { key, at, list: [[time, degrees]] }, one for each hour
+
+  async function loadOutside(win) {
+    const place = M.housePlace?.() || {};
+    if (place.lat == null || place.lon == null) { win.outside = { note: "To see the temperature outside, set the hub's location in Hubitat." }; return; }
+    const key = [place.lat, place.lon, place.scale].join();
+    if (outside?.key === key && Date.now() - outside.at < OUTSIDE_KEEP_MS) { win.outside = outside; return; }
+    win.outside = { note: "Getting the temperature outside…" };
+    try {
+      const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + place.lat + "&longitude=" + place.lon
+        + "&hourly=temperature_2m&past_days=1&forecast_days=3&timeformat=unixtime&temperature_unit=" + (place.scale === "C" ? "celsius" : "fahrenheit"),
+      { referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(10000) });
+      const { time, temperature_2m: temps } = (await r.json()).hourly;
+      const list = time.map((t, i) => [t * 1000, temps[i]]).filter((t) => t[1] != null);
+      if (!list.length) throw new Error("no temperatures");
+      win.outside = outside = { key, at: Date.now(), list };
+    } catch (e) {
+      console.warn("mDash Tablet: temperature outside", e);
+      win.outside = { note: "The temperature outside is not available right now." };
+    }
+    if (open === win && win.data) paint(win);
+  }
+
+  // The temperature on a line of readings at one moment, straight between two of them.
+  function valueAt(list, ms) {
+    const i = list.findIndex((t) => t[0] > ms);
+    if (i < 1) return i < 0 && list.length && ms - list[list.length - 1][0] < MINUTE ? list[list.length - 1][1] : null;
+    const [[a, v], [b, w]] = [list[i - 1], list[i]];
+    return v + ((w - v) * (ms - a)) / (b - a);
+  }
+
+  // Thermostats: three graphs under each other on one clock. Inside with its target, how long it
+  // ran in each hour, and outside. Each has its own scale, as a day moves a room by a few degrees
+  // and the air outside by many.
   let clips = 0;
+  const HEAD = 26; // above each graph, for its name
+  const GAP = 10; // and from the graph before it
   function temperatures(win, graph) {
-    const { kind, dev, data: d } = win;
+    const { kind, dev } = win;
     const [before, day] = win.days;
     const ran = (x, v) => spent(x, v) > 0;
     const mode = String(dev.tm || "").toLowerCase();
@@ -410,34 +449,28 @@
       ...(ran(day, "heating") || (!ran(day, "cooling") && mode === "heat") ? targetsOf(win, day, "heatingSetpoint", dev.hsp) : []),
       ...(ran(day, "cooling") || (!ran(day, "heating") && mode === "cool") ? targetsOf(win, day, "coolingSetpoint", dev.csp) : []),
     ];
-    const key = el("div", "hist-key");
-    for (const [v, [label, tone]] of Object.entries(kind.shown)) {
-      if (!ran(day, v) && !ran(before, v)) continue;
-      const k = el("div", "hist-ran is-" + tone);
-      const time = (x) => (ran(x, v) ? duration(spent(x, v)) : "none");
-      k.append(el("b", "", label + " " + time(day)), el("span", "", "yesterday " + time(before)));
-      key.appendChild(k);
-    }
-    if (!key.firstChild) key.appendChild(el("div", "hist-ran", "It did not heat or cool today or yesterday"));
     const plot = el("div", "hist-plot");
-    graph.append(key, plot);
+    graph.append(plot);
     const width = plot.clientWidth;
     graph.appendChild(clockAxis(win, width));
     const height = plot.clientHeight;
+    const x = (ms) => across(day, ms) * width;
+    const nowX = x(day.to);
 
-    const all = [...day.temps.map((t) => t[1]), ...before.temps.map((t) => t[1]), ...targets.map((t) => t[2])];
-    const span = Math.max(3, Math.max(...all) - Math.min(...all));
-    const step = [1, 2, 5, 10, 20].find((n) => span / n <= 4) || 50;
-    const low = Math.floor((Math.min(...all) - span * 0.12) / step) * step;
-    const high = Math.max(low + 2 * step, Math.ceil((Math.max(...all) + span * 0.08) / step) * step);
-    const x = (of, ms) => across(of, ms) * width;
-    const y = (v) => 10 + (1 - (v - low) / (high - low)) * (height - 10);
-    for (let v = low; v <= high; v += step) {
-      const g = el("div", "hist-grid");
-      g.style.top = y(v) + "px";
-      g.appendChild(el("span", "", degrees(v)));
-      plot.appendChild(g);
+    // The hours of today outside, so far and still to come.
+    let air = [];
+    if (win.outside?.list) {
+      const { list } = win.outside;
+      air = [[day.a, valueAt(list, day.a)], ...list.filter((t) => t[0] > day.a && t[0] < day.b), [day.b, valueAt(list, day.b)]].filter((t) => t[1] != null);
     }
+    const kinds = Object.entries(kind.shown).filter(([v]) => ran(day, v) || ran(before, v));
+    const active = kinds.some(([v]) => ran(day, v));
+    const room = height - HEAD * 3 - GAP * 2 - 4 - (air.length ? 0 : 22);
+    const parts = [6, active ? 3 : 0, air.length ? 5 : 0];
+    const [insideH, runH, outH] = parts.map((n) => (room * n) / (parts[0] + parts[1] + parts[2]));
+    const insideY = HEAD;
+    const runY = insideY + insideH + GAP + HEAD;
+    const outY = runY + runH + (active ? GAP : 0) + HEAD;
 
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
@@ -447,100 +480,168 @@
       into.appendChild(n);
       return n;
     };
-    const path = (of) => of.temps.map(([ms, v], i) => (i ? "L" : "M") + x(of, ms).toFixed(1) + " " + y(v).toFixed(1)).join("");
-    if (before.temps.length) add("path", { class: "hist-before", d: path(before) });
-    if (day.temps.length) {
-      const line = path(day);
-      const area = line + "V" + height + "H" + x(day, day.temps[0][0]).toFixed(1) + "Z";
-      const id = "hist-clip-" + ++clips;
-      add("path", { class: "hist-area", d: area });
-      add("path", { class: "hist-line", d: line });
-      // The same line and area again, only where it heated or cooled, in that colour.
-      for (const [v, [, tone]] of Object.entries(kind.shown)) {
-        const runs = day.runs.filter((r) => r.v === v);
-        if (!runs.length) continue;
-        const clip = add("clipPath", { id: id + tone });
-        for (const r of runs) add("rect", { x: x(day, r.at), y: 0, width: Math.max(3, x(day, r.end) - x(day, r.at)), height }, clip);
-        const g = add("g", { class: "is-" + tone, "clip-path": "url(#" + id + tone + ")" });
-        add("path", { class: "hist-area", d: area }, g);
-        add("path", { class: "hist-line", d: line }, g);
-      }
-    }
-    if (targets.length) add("path", { class: "hist-target", d: targets.map(([a, b, v]) => "M" + x(day, a).toFixed(1) + " " + y(v).toFixed(1) + "H" + x(day, b).toFixed(1)).join("") });
-    plot.appendChild(svg);
+    const line = (list, y) => list.map(([ms, v], i) => (i ? "L" : "M") + x(ms).toFixed(1) + " " + y(v).toFixed(1)).join("");
+    const grid = (top, text) => {
+      const g = el("div", "hist-grid");
+      g.style.top = top + "px";
+      g.appendChild(el("span", "", text));
+      plot.appendChild(g);
+    };
+    // A scale of round degrees for one graph, with its lines. Gives the place of a temperature.
+    const scale = (all, top, tall) => {
+      const [least, most] = [Math.min(...all), Math.max(...all)];
+      const span = Math.max(3, most - least);
+      const lines = Math.max(2, Math.min(4, Math.floor(tall / 34)));
+      const step = [1, 2, 5, 10, 20].find((n) => span / n <= lines) || 50;
+      const low = Math.floor((least - span * 0.18) / step) * step;
+      const high = Math.max(low + step, Math.ceil((most + span * 0.08) / step) * step);
+      const y = (v) => top + (1 - (v - low) / (high - low)) * tall;
+      for (let v = low; v <= high; v += step) grid(y(v), degrees(v));
+      return y;
+    };
+    const title = (top, ...nodes) => {
+      const t = el("div", "hist-title");
+      t.style.top = top - HEAD + "px";
+      t.append(...nodes);
+      plot.appendChild(t);
+      return t;
+    };
 
-    // Words on the graph itself, in place of a key.
+    // Words on the graphs themselves, in place of a key.
+    let yOut = null;
     const words = [];
     const write = (cls, text, left, top, side) => {
       const w = el("span", "hist-word " + cls, text);
       plot.appendChild(w);
       const wide = w.offsetWidth;
       const l = Math.max(0, Math.min(width - wide, side === "after" ? left : left - wide / 2));
-      if (top < 0 || top > height - 18 || words.some((o) => l < o.l + o.wide + 6 && l + wide + 6 > o.l && Math.abs(top - o.top) < 18)) { w.remove(); return false; }
+      if (words.some((o) => l < o.l + o.wide + 6 && l + wide + 6 > o.l && Math.abs(top - o.top) < 18)) { w.remove(); return; }
       w.style.left = l + "px";
       w.style.top = top + "px";
       words.push({ l, wide, top });
-      return true;
     };
-    const values = day.temps.map((t) => t[1]);
-    const nowX = x(day, day.to);
-    const lastTemp = day.temps[day.temps.length - 1];
-    for (const [a, b, v] of targets) {
-      if (b === day.to) write("", "Target " + degrees(v), nowX + 14, y(v) - 9, "after");
-      else if (x(day, b) - x(day, a) > 70) write("", "Target " + degrees(v), x(day, a) + 2, y(v) - 21, "after");
-    }
-    if (values.length && Math.max(...values) - Math.min(...values) >= 1) {
-      for (const [v, dy] of [[Math.max(...values), -24], [Math.min(...values), 7]]) {
-        const t = day.temps.find((o) => o[1] === v);
-        write("is-strong", degrees(v), x(day, t[0]), y(v) + dy);
+    // The highest and the lowest of a line, each with its number.
+    const ends = (list, y, top, tall) => {
+      const values = list.map((t) => t[1]);
+      const [least, most] = [Math.min(...values), Math.max(...values)];
+      if (most - least < 1) return;
+      for (const [v, dy] of [[most, -22], [least, 7]]) {
+        const t = list.find((o) => o[1] === v);
+        write("is-strong", degrees(y === yOut ? Math.round(v) : v), x(t[0]), Math.max(top - 14, Math.min(top + tall - 18, y(v) + dy)));
+      }
+    };
+
+    // Inside
+    title(insideY, el("b", "", "Inside"));
+    const yIn = scale([...day.temps, ...targets.map((t) => [0, t[2]]), ...(day.temps.length ? [] : before.temps)].map((t) => t[1]), insideY, insideH);
+    if (day.temps.length) {
+      const d = line(day.temps, yIn);
+      const area = d + "V" + (insideY + insideH) + "H" + x(day.temps[0][0]).toFixed(1) + "Z";
+      const id = "hist-clip-" + ++clips;
+      add("path", { class: "hist-line", d });
+      // The same line again, only where it heated or cooled, in that colour.
+      for (const [v, [, tone]] of kinds) {
+        const runs = day.runs.filter((r) => r.v === v);
+        if (!runs.length) continue;
+        const clip = add("clipPath", { id: id + tone });
+        for (const r of runs) add("rect", { x: x(r.at), y: 0, width: Math.max(3, x(r.end) - x(r.at)), height }, clip);
+        const g = add("g", { class: "is-" + tone, "clip-path": "url(#" + id + tone + ")" });
+        add("path", { class: "hist-area", d: area }, g);
+        add("path", { class: "hist-line", d }, g);
       }
     }
-    if (before.temps.length) {
-      // Yesterday's line goes on where today has not been yet: its name stands there.
-      // At its highest point, where nothing but the line itself is near.
-      const ahead = before.temps.filter((t) => x(before, t[0]) > Math.min(nowX + 40, width - 60));
-      const spot = (ahead.length ? ahead : before.temps).reduce((m, t) => (t[1] > m[1] ? t : m));
-      if (!write("", "Yesterday", x(before, spot[0]), y(spot[1]) - 24)) write("", "Yesterday", x(before, spot[0]), y(spot[1]) + 8);
+    if (targets.length) add("path", { class: "hist-target", d: targets.map(([a, b, v]) => "M" + x(a).toFixed(1) + " " + yIn(v).toFixed(1) + "H" + x(b).toFixed(1)).join("") });
+
+    // How long it ran in each hour
+    const names = kinds.map(([v, [label, tone]]) => {
+      const k = el("span", "hist-ran is-" + tone);
+      const time = (o) => (ran(o, v) ? duration(spent(o, v)) : "none");
+      k.append(el("b", "", label + " " + time(day)), " today, " + time(before) + " yesterday");
+      return k;
+    });
+    title(runY, ...(names.length ? names : [el("span", "", "It did not heat or cool today or yesterday")]));
+    if (active) {
+      grid(runY, "1 h");
+      grid(runY + runH, "0");
+      const HOUR = 60 * MINUTE;
+      for (let a = day.a; a < day.to; a += HOUR) {
+        const b = Math.min(a + HOUR, day.b);
+        let top = runY + runH;
+        for (const [v, [, tone]] of kinds) {
+          const time = day.runs.reduce((sum, r) => sum + (r.v === v ? Math.max(0, Math.min(r.end, b) - Math.max(r.at, a)) : 0), 0);
+          if (!time) continue;
+          const tall = Math.max(2, (time / HOUR) * runH);
+          top -= tall;
+          add("rect", { class: "hist-hours is-" + tone, x: x(a) + 1, y: top, width: Math.max(1, x(b) - x(a) - 2), height: tall, rx: Math.min(3, tall / 2) });
+        }
+      }
     }
 
+    // Outside
+    if (air.length) {
+      title(outY, el("b", "", "Outside"));
+      yOut = scale(air.map((t) => t[1]), outY, outH);
+      const now = [day.to, valueAt(air, day.to)];
+      const past = [...air.filter((t) => t[0] < day.to), now];
+      const later = [now, ...air.filter((t) => t[0] > day.to)];
+      add("path", { class: "hist-air-area", d: line(past, yOut) + "V" + (outY + outH) + "H0Z" });
+      add("path", { class: "hist-air", d: line(past, yOut) });
+      add("path", { class: "hist-air is-later", d: line(later, yOut) });
+      ends(air, yOut, outY, outH);
+      if (width - nowX > 90) write("", "Forecast", Math.max(nowX + 34, (nowX + width) / 2), outY + outH - 20);
+    } else if (win.outside?.note) title(outY, el("span", "", win.outside.note));
+
+    plot.appendChild(svg);
+    for (const [a, b, v] of targets) {
+      if (b === day.to && width - nowX > 90) write("", "Target " + degrees(v), nowX + 14, yIn(v) - 9, "after");
+      else if (x(b) - x(a) > 80) {
+        // Above or under its line, whichever the temperature leaves free.
+        const near = day.temps.filter((t) => t[0] >= a && x(t[0]) < x(a) + 84).map((t) => yIn(t[1]) - yIn(v));
+        const side = [[-24, 0, -21], [0, 24, 3]].find(([from, to]) => !near.some((n) => n > from && n < to));
+        if (side) write("", "Target " + degrees(v), x(a) + 2, yIn(v) + side[2], "after");
+      }
+    }
+    if (day.temps.length) ends(day.temps, yIn, insideY, insideH);
+
+    // One line down through all three, to read them at the same moment.
     const cross = el("div", "hist-cross");
-    const dot = el("i", "hist-point");
-    plot.append(cross, dot);
+    const [dotIn, dotOut] = [el("i", "hist-point"), el("i", "hist-point is-air")];
+    plot.append(cross, dotIn, dotOut);
     const tip = makeTip(plot);
-    const rest = () => {
-      cross.hidden = true;
-      tip.hide();
-      dot.hidden = !lastTemp;
-      if (lastTemp) { dot.style.left = nowX + "px"; dot.style.top = y(lastTemp[1]) + "px"; }
+    const put = (dot, ms, v, y) => {
+      dot.hidden = v == null;
+      if (v != null) { dot.style.left = x(ms) + "px"; dot.style.top = y(v) + "px"; }
     };
-    const on = (of, ms) => (ms < of.from || ms > of.to ? null : of.temps.filter((t) => t[0] <= ms).pop());
-    // The point rides on the line, which is drawn straight between two readings.
-    const between = (of, ms, t) => {
-      const next = of.temps.find((o) => o[0] > ms);
-      return next && next[0] > t[0] ? t[1] + ((next[1] - t[1]) * (ms - t[0])) / (next[0] - t[0]) : t[1];
+    const points = (ms) => {
+      const v = ms >= day.from && ms <= day.to ? valueAt(day.temps, ms) : null;
+      const o = air.length ? valueAt(air, ms) : null;
+      put(dotIn, ms, v, yIn);
+      put(dotOut, ms, o, yOut);
+      return [v, o];
     };
-    const show = (part) => {
-      const [then, was] = [day, before].map((o) => o.a + part * (o.b - o.a));
-      const [t, u] = [on(day, then), on(before, was)];
-      if (!t && !u) return rest();
-      const run = t && day.runs.filter((r) => r.at <= then).pop();
-      const goals = targets.filter(([a, b]) => a <= then && then <= b).map((g) => degrees(g[2]));
+    const rest = () => { cross.hidden = true; tip.hide(); points(day.to); };
+    const show = (ms) => {
+      const [v, o] = points(ms);
+      if (v == null && o == null) return rest();
+      const run = v != null && day.runs.filter((r) => r.at <= ms).pop();
+      const goals = targets.filter(([a, b]) => a <= ms && ms <= b).map((g) => degrees(g[2]));
       const more = [];
-      if (t) more.push(degrees(t[1]) + (run ? ", " + kind.now[run.v].toLowerCase() : "") + (goals.length ? ", target " + [...new Set(goals)].join(" and ") : ""));
-      if (u) more.push("Yesterday " + degrees(u[1]));
-      const top = t ? y(between(day, then, t)) : y(between(before, was, u));
-      cross.style.left = dot.style.left = part * width + "px";
-      dot.style.top = top + "px";
-      dot.hidden = cross.hidden = false;
-      tip.show(part * width, Math.max(74, top - 6), win.clock(then), more);
+      if (v != null) more.push("Inside " + degrees(v) + (run ? ", " + kind.now[run.v].toLowerCase() : "") + (goals.length ? ", target " + [...new Set(goals)].join(" and ") : ""));
+      if (o != null) more.push("Outside " + Math.round(o) + "°" + (ms > day.to ? " expected" : ""));
+      cross.style.left = x(ms) + "px";
+      cross.hidden = false;
+      tip.show(x(ms), Math.max(58, (v != null ? yIn(v) : yOut(o)) - 6), win.clock(ms), more);
     };
-    const point = (e) => { markRows(win, []); show(Math.max(0, Math.min(1, (e.clientX - plot.getBoundingClientRect().left) / width))); };
+    const point = (e) => {
+      markRows(win, []);
+      show(day.a + Math.max(0, Math.min(1, (e.clientX - plot.getBoundingClientRect().left) / width)) * (day.b - day.a));
+    };
     plot.addEventListener("pointerdown", point);
     plot.addEventListener("pointermove", point);
     // A finger leaves its reading on the graph. A mouse takes it along.
     plot.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") rest(); });
     rest();
-    return (ms) => (ms == null ? rest() : show(across(ms >= day.a ? day : before, ms)));
+    return (ms) => (ms == null || ms < day.a ? rest() : show(ms));
   }
 
   // The rows of the list that belong to what is picked in the graph.
