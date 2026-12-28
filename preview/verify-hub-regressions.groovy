@@ -567,6 +567,13 @@ RegHub.settings.announceSpeakers = [cast, pod, echo, onlySpeaks]
 RegHub.settings.announcePlayers = [sonos, cast]
 check(main.reconcileFavoritesLayout([5], [], ["d:5"], false, [], []) == ["a:announce", "d:5"], "it starts at the top of Favorites")
 check(main.reconcileFavoritesLayout([5], [], ["d:5", "a:announce"], false, [], []) == ["d:5", "a:announce"], "and stays where it was moved to")
+RegHub.state.favorites = "5"
+def withCalendar = post("saveFavoritesLayout", [layout: ["d:5", "a:calendar"], announceHidden: true, widgetSizes: ["a:calendar": "tall"]])
+check(withCalendar.favoritesLayout == ["d:5", "a:calendar"] && withCalendar.widgetSizes == ["a:calendar": "tall"], "it can be removed, and a calendar added with its size")
+check(main.reconcileFavoritesLayout([5], [], ["a:announce", "d:5"], false, [], []) == ["d:5"], "a tablet that still has it does not bring it back")
+check(post("saveFavoritesLayout", [layout: ["d:5", "a:calendar"]]).with { favoritesLayout == ["d:5", "a:calendar"] && widgetSizes == ["a:calendar": "tall"] }, "saving the order changes neither")
+check(main.replaceDeviceSlotsInLayout([5]) == ["d:5", "a:calendar"], "nor does a new favorite")
+check(post("saveFavoritesLayout", [layout: ["d:5", "a:calendar", "a:announce"], announceHidden: false, widgetSizes: ["a:calendar": "huge"]]).with { favoritesLayout == ["d:5", "a:calendar", "a:announce"] && widgetSizes == ["a:calendar": "full"] }, "it can be added again")
 def list = get("announceGet")
 check(list.ready && list.lead == 1 && list.speakers*.name == ["Kitchen Display", "Bedroom HomePod", "Den"] && list.speakers*.kind == ["Chromecast", "AirPlay", "Sonos"], "only speakers that can play a file are listed, once")
 cast.attrs.healthStatus = "offline"

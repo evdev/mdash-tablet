@@ -122,8 +122,8 @@
   // key: where its view is remembered, or null. view: the one it starts with. touch: it is in the
   // tab, where it scrolls and days can be tapped. onTouch: called for each use on the screensaver.
   // bar: the heading of the tab, which then has the title and arrows. now: the time, which the
-  // screensaver's preview can change.
-  function makeCalendar({ key, view: usual, cals, touch, bar, now = Date.now, onTouch }) {
+  // screensaver's preview can change. more: a button for the end of the heading.
+  function makeCalendar({ key, view: usual, cals, touch, bar, more, now = Date.now, onTouch }) {
     const root = el("div", "cal");
     const kept = key && stored(VIEW_KEY, {})[key];
     let view = kept && kept.usual === usual && VIEWS.some((v) => v[0] === kept.view) ? kept.view : usual;
@@ -171,7 +171,7 @@
       bar.querySelector(".pane-extra").append(steps);
       head.append(seg, legend);
     } else {
-      tools.append(steps, seg);
+      tools.append(steps, seg, ...(more ? [more] : []));
       head.append(title, tools);
     }
     // On the screensaver, a tap beside these and the events goes back to the dashboard.
@@ -182,6 +182,12 @@
     for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { held = false; });
 
     let scrollTo = "now";
+    // What is taken off the page and put back starts at its top again.
+    const scrolling = () => [body, body.querySelector(".cal-scroll")].filter(Boolean);
+    function keepScroll() { for (const box of scrolling()) box.kept = box.scrollTop; }
+    function scrollBack() {
+      for (const box of scrolling()) if (!box.scrollTop) box.scrollTop = box.kept ?? (Number(box.dataset.start) || 0);
+    }
 
     function show(id, day) {
       view = id;
@@ -304,7 +310,7 @@
       legend.replaceChildren(...(list.length < 2 ? [] : list.map((c) => {
         const b = button("saver-chip cal-chip", c.name, null, () => {
           store(OFF_KEY, hidden.includes(c.id) ? hidden.filter((x) => x !== c.id) : [...hidden, c.id]);
-          update();
+          paintAll(); // the tab and the card in Favorites can be next to each other
         });
         b.style.setProperty("--cal", colorOf(c.id));
         b.setAttribute("aria-pressed", String(!hidden.includes(c.id)));
@@ -714,7 +720,7 @@
     const space = () => body.clientHeight || size[1] - 60;
 
     const calendar = {
-      el: root, update,
+      el: root, update, keepScroll, scrollBack,
       place(w, h) {
         if (w === size[0] && h === size[1]) return;
         size = [w, h];
@@ -737,8 +743,37 @@
       host.replaceChildren(tab.el);
       new ResizeObserver(() => { if (tab.el.clientWidth) tab.place(tab.el.clientWidth, tab.el.clientHeight); }).observe(tab.el);
     }
-    if (tab.el.clientWidth) tab.place(tab.el.clientWidth, tab.el.clientHeight);
-    tab.update();
+    keepUp(tab);
+  }
+
+  // Again after it was off the page, where it is no longer kept up to date.
+  function keepUp(calendar) {
+    shown.add(calendar);
+    const { el } = calendar;
+    if (el.clientWidth) calendar.place(el.clientWidth, el.clientHeight);
+    calendar.update();
+    calendar.scrollBack();
+  }
+
+  // ---------- the card in Favorites ----------
+  let card = null; // keeps its element, so that it stays where it was when Favorites is drawn again
+
+  // Called before Favorites is drawn again.
+  function keepCalendarCard() { if (card?.el.isConnected) card.calendar.keepScroll(); }
+
+  function makeCalendarCard() {
+    if (!card) {
+      const more = M.makeFavMenuButton("Calendar options", [["Remove", () => M.removeFavoriteWidget(M.CALENDAR_KEY, "Calendar"), "danger"]]);
+      const calendar = makeCalendar({ key: "favorites", view: "week", touch: true, more });
+      card = { calendar, el: el("article", "fav-cal-card") };
+      card.el.dataset.name = "google calendar";
+      card.el.setAttribute("aria-label", "Calendar");
+      card.el.append(calendar.el);
+      new ResizeObserver(() => { if (calendar.el.clientWidth) calendar.place(calendar.el.clientWidth, calendar.el.clientHeight); }).observe(calendar.el);
+    }
+    card.el.classList.remove("fav-reorder-content");
+    requestAnimationFrame(() => { if (card.el.isConnected) keepUp(card.calendar); });
+    return card.el;
   }
 
   // ---------- keeping up ----------
@@ -759,5 +794,5 @@
 
   // What the screensaver and its designer need from here.
   const calendarKit = { VIEWS, makeCalendar, calendars: () => data?.calendars || [] };
-  Object.assign(M, { calendarKit, renderCalendarView });
+  Object.assign(M, { calendarKit, renderCalendarView, makeCalendarCard, keepCalendarCard });
 })();

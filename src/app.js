@@ -20,11 +20,7 @@
   const OVERFLOW_BTN = document.getElementById("topbar-overflow-btn");
   const OVERFLOW_MENU = document.getElementById("topbar-overflow-menu");
   const MENU_REORDER_BTN = document.getElementById("menu-reorder");
-  const MENU_ADD_TILE = document.getElementById("menu-add-tile");
-  const MENU_ADD_EMBED_BTN = document.getElementById("menu-add-embed");
-  const MENU_ADD_TIME_BTN = document.getElementById("menu-add-time");
-  const MENU_ADD_NOTIF_BTN = document.getElementById("menu-add-notif");
-  const MENU_ADD_HTML_BTN = document.getElementById("menu-add-html");
+  const MENU_ADD_WIDGET_BTN = document.getElementById("menu-add-widget");
   const MENU_HAPTICS_EL = document.getElementById("menu-haptics");
   const MENU_NOTIF_SOUND_EL = document.getElementById("menu-notif-sound");
   const MENU_ALERTS_ARM_EL = document.getElementById("menu-alerts-arm");
@@ -293,6 +289,8 @@
   }
   // In the layout the hub sends when a speaker is chosen for announcements.
   const ANNOUNCE_KEY = "a:announce";
+  // There when it was added from the widget list.
+  const CALENDAR_KEY = "a:calendar";
   function favoriteEntryKey(entry) {
     if (!entry) return "";
     if (entry.type === "embed") return embedFavoriteKey(entry.card?.id);
@@ -300,6 +298,7 @@
     if (entry.type === "notifications") return notificationFavoriteKey(entry.card?.id);
     if (entry.type === "html") return htmlFavoriteKey(entry.tile?.id);
     if (entry.type === "announce") return ANNOUNCE_KEY;
+    if (entry.type === "calendar") return CALENDAR_KEY;
     if (entry.dev?.i == null) return "";
     return deviceFavoriteKey(entry.dev.i);
   }
@@ -315,7 +314,7 @@
     for (const raw of layout || []) {
       const s = String(raw || "").trim();
       let key = null;
-      if (s === ANNOUNCE_KEY || (s.startsWith("d:") && /^\d+$/.test(s.slice(2)))) key = s;
+      if (s === ANNOUNCE_KEY || s === CALENDAR_KEY || (s.startsWith("d:") && /^\d+$/.test(s.slice(2)))) key = s;
       else if (s.startsWith("e:")) {
         let rest = s.slice(2);
         if (rest.startsWith("e_")) rest = rest.slice(2);
@@ -541,16 +540,19 @@
     const prevSig = favoritesLayout.join(",")
       + "|" + embedCards.map((c) => c.id + ":" + c.size + ":" + c.url).join("|")
       + "|" + timeCards.map((c) => c.id + ":" + c.style + ":" + c.size).join("|")
-      + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|");
+      + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|")
+      + "|" + (widgetSizes[CALENDAR_KEY] || "");
     replaceList(embedCards, nextCards);
     replaceList(timeCards, nextTimeCards);
     replaceList(notificationCards, nextNotificationCards);
     replaceList(favoritesLayout, nextLayout);
+    if (d.config.widgetSizes && typeof d.config.widgetSizes === "object") replaceMap(widgetSizes, d.config.widgetSizes);
     syncEmbedStateToMld();
     const nextSig = favoritesLayout.join(",")
       + "|" + embedCards.map((c) => c.id + ":" + c.size + ":" + c.url).join("|")
       + "|" + timeCards.map((c) => c.id + ":" + c.style + ":" + c.size).join("|")
-      + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|");
+      + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|")
+      + "|" + (widgetSizes[CALENDAR_KEY] || "");
     return prevSig !== nextSig;
   }
 
@@ -681,6 +683,7 @@
   let favorites = [];
   let favoriteSizes = loadFavoriteSizesCache(); // id -> preset string (only non-default entries kept)
   let favoritesReorderSnapshotSizes = null;
+  let favoritesReorderSnapshotWidgets = null;
   let embedCards = []; // [{id,title,url,size}]
   let timeCards = []; // [{id,style,size}]
   let notificationCards = []; // [{id,size}]
@@ -744,6 +747,8 @@
   let alertToneStop = null;
   let hsmEnabled = false;
   let calendarCount = 0; // calendars connected in the Hubitat app
+  let announceReady = false; // speakers for announcements are chosen in the Hubitat app
+  const widgetSizes = {}; // {"a:calendar": size}
   let hsmPinRequired = false;
   let thermostatsPopupEnabled = false;
   let hiddenTabs = []; // views turned off in the Hubitat app
@@ -5672,10 +5677,8 @@
     MENU_SENSORS_ORG.hidden = stageLayout.menu !== "sensors";
   }
 
-  function updateAddEmbedMenuVisibility() {
-    const show = stageLayout.menu === "favorites";
-    if (MENU_ADD_TILE) MENU_ADD_TILE.hidden = !show;
-    else if (MENU_ADD_EMBED_BTN) MENU_ADD_EMBED_BTN.hidden = !show;
+  function updateAddWidgetMenuVisibility() {
+    if (MENU_ADD_WIDGET_BTN) MENU_ADD_WIDGET_BTN.hidden = stageLayout.menu !== "favorites";
   }
 
   function updateReorderMenuLabel() {
@@ -7686,6 +7689,9 @@
       } else if (key === ANNOUNCE_KEY) {
         seen.add(key);
         out.push({ type: "announce" });
+      } else if (key === CALENDAR_KEY) {
+        seen.add(key);
+        out.push({ type: "calendar" });
       }
     }
     for (const [id, entry] of deviceById) {
@@ -8095,7 +8101,7 @@
     updateLocalModeMenuUI();
     updateCamerasLayoutMenuVisibility();
     updateSensorsOrgMenuVisibility();
-    updateAddEmbedMenuVisibility();
+    updateAddWidgetMenuVisibility();
     updateReorderMenuLabel();
     updateRenameMenuVisibility();
     OVERFLOW_MENU.hidden = false;
@@ -8396,6 +8402,7 @@
     }
     hsmEnabled = !!d.hsmEnabled;
     calendarCount = Number(d.calendars) || 0;
+    announceReady = !!d.announceReady;
     hsmPinRequired = !!d.hsmPinRequired;
     thermostatsPopupEnabled = d.thermostatsPopupEnabled !== false;
     hiddenTabs = Array.isArray(d.hiddenTabs) ? d.hiddenTabs : [];
@@ -10302,6 +10309,7 @@
     if (entry?.type === "time") return TIME_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "notifications") return NOTIFICATION_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "announce") return { default: "full", allowed: ["full"] };
+    if (entry?.type === "calendar") return { default: "full", allowed: ["wide", "tall", "full", "viewport"] };
     // Locks keep square/full/tall plus compact toggle tiles (legacy wide/standard → square).
     if (entry?.type === "lock") return { default: "square", allowed: ["compact", "square", "full", "tall"] };
     // Thermostats keep square/full/tall plus compact readout tiles.
@@ -10794,31 +10802,12 @@
     el.appendChild(head);
 
     const actions = ce("div", "fav-notif-actions");
-    const menuBtn = ce("button", "fav-notif-menu-btn");
-    menuBtn.type = "button";
-    menuBtn.setAttribute("aria-label", "Notifications tile options");
-    menuBtn.setAttribute("aria-haspopup", "menu");
-    menuBtn.textContent = "\u22ef";
-    const menu = ce("div", "fav-notif-menu");
-    menu.hidden = true;
-    menu.setAttribute("role", "menu");
-    const delBtn = ce("button", "fav-notif-menu-item danger");
-    delBtn.type = "button";
-    delBtn.setAttribute("role", "menuitem");
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      const ok = await confirmAction({ message: "Delete this notifications tile?", confirmLabel: "Delete", danger: true });
-      if (ok) await deleteNotificationCard(card.id);
-    });
-    menu.appendChild(delBtn);
-    menuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFavTileOverflowMenu(menuBtn, menu);
-    });
-    actions.appendChild(menuBtn);
-    actions.appendChild(menu);
+    actions.appendChild(makeFavMenuButton("Notifications tile options", [
+      ["Delete", async () => {
+        const ok = await confirmAction({ message: "Delete this notifications tile?", confirmLabel: "Delete", danger: true });
+        if (ok) await deleteNotificationCard(card.id);
+      }, "danger"],
+    ]));
     el.appendChild(actions);
 
     const body = ce("div", "fav-notif-body");
@@ -10869,6 +10858,7 @@
     if (!body) return false;
     if (viewOn("favorites")) renderFavoritesView();
     updateQuickNavVisibility();
+    showNewFavorite();
     flash("Notifications tile added");
     return true;
   }
@@ -11495,42 +11485,14 @@
       ensureHtmlTileLoaded(el);
       expandEmbedCard(el, expandBtn);
     });
-    const menuBtn = ce("button", "fav-embed-menu-btn fav-html-menu-btn");
-    menuBtn.type = "button";
-    menuBtn.setAttribute("aria-label", "HTML tile options");
-    menuBtn.setAttribute("aria-haspopup", "menu");
-    menuBtn.textContent = "\u22ef";
-    const menu = ce("div", "fav-embed-menu fav-html-menu");
-    menu.hidden = true;
-    menu.setAttribute("role", "menu");
-    const renameBtn = ce("button", "fav-embed-menu-item");
-    renameBtn.type = "button";
-    renameBtn.setAttribute("role", "menuitem");
-    renameBtn.textContent = "Rename";
-    renameBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      openHtmlTileTitleEditor(tile);
-    });
-    const removeBtn = ce("button", "fav-embed-menu-item danger");
-    removeBtn.type = "button";
-    removeBtn.setAttribute("role", "menuitem");
-    removeBtn.textContent = "Remove";
-    removeBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      const ok = await confirmAction({ message: "Remove this HTML tile from favorites?", confirmLabel: "Remove", danger: true });
-      if (ok) await removeHtmlFavoriteTile(tile.id);
-    });
-    menu.appendChild(renameBtn);
-    menu.appendChild(removeBtn);
-    menuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFavTileOverflowMenu(menuBtn, menu);
-    });
     actions.appendChild(expandBtn);
-    actions.appendChild(menuBtn);
-    actions.appendChild(menu);
+    actions.appendChild(makeFavMenuButton("HTML tile options", [
+      ["Rename", () => openHtmlTileTitleEditor(tile)],
+      ["Remove", async () => {
+        const ok = await confirmAction({ message: "Remove this HTML tile from favorites?", confirmLabel: "Remove", danger: true });
+        if (ok) await removeHtmlFavoriteTile(tile.id);
+      }, "danger"],
+    ]));
     head.appendChild(actions);
     el.appendChild(head);
 
@@ -11613,6 +11575,7 @@
     if (entry?.type === "embed" || entry?.type === "time" || entry?.type === "notifications") {
       return coerceFavoriteSize(entry, entry.card?.size);
     }
+    if (entry?.type === "calendar") return coerceFavoriteSize(entry, widgetSizes[CALENDAR_KEY]);
     const saved = favoriteSizes[entry.dev?.i];
     if (saved) return coerceFavoriteSize(entry, saved);
     return profile.default;
@@ -11649,6 +11612,7 @@
     else if (entry.type === "time") tile = makeTimeFavoriteCard(entry.card);
     else if (entry.type === "notifications") tile = makeNotificationsFavoriteCard(entry.card);
     else if (entry.type === "announce") tile = postCall("makeAnnounceCard");
+    else if (entry.type === "calendar") tile = postCall("makeCalendarCard");
     else if (entry.type === "light") tile = makeTile(entry.dev, "favorites");
     else if (entry.type === "outlet") tile = makeOutletTile(entry.dev, "favorites");
     else if (entry.type === "thermostat") tile = makeQuickTstatCard(entry.dev, "favorites");
@@ -11995,6 +11959,7 @@
         : entry.type === "time" ? (TIME_STYLE_LABELS[entry.card.style] || "Time")
         : entry.type === "notifications" ? "Notifications"
         : entry.type === "announce" ? "Announce"
+        : entry.type === "calendar" ? "Calendar"
         : (entry.dev?.n || "")
     ).toLowerCase();
     wrap.classList.toggle("fav-reorder-full", isFullFavoriteSize(size));
@@ -12096,6 +12061,8 @@
       entry.card.size = size;
       const idx = notificationCards.findIndex((c) => c.id === entry.card.id);
       if (idx >= 0) notificationCards[idx] = { ...notificationCards[idx], size };
+    } else if (entry.type === "calendar") {
+      widgetSizes[CALENDAR_KEY] = size;
     } else {
       const favId = Number(entry.dev.i);
       if (size === profile.default) delete favoriteSizes[favId];
@@ -12152,6 +12119,8 @@
         ? (TIME_STYLE_LABELS[entry.card?.style] || "Time")
       : entry.type === "notifications"
         ? "Notifications"
+      : entry.type === "calendar"
+        ? "Calendar"
       : (entry.dev?.n || "Favorite");
     const overlay = ce("div", "fav-size-sheet open");
     overlay.setAttribute("role", "dialog");
@@ -12289,6 +12258,7 @@
     }
     favoritesReorderSnapshot = favorites.slice();
     favoritesReorderSnapshotSizes = { ...favoriteSizes };
+    favoritesReorderSnapshotWidgets = { ...widgetSizes };
     favoritesReorderSnapshotLayout = favoritesLayout.slice();
     favoritesReorderSnapshotEmbeds = embedCards.map((c) => ({ ...c }));
     favoritesReorderSnapshotTimes = timeCards.map((c) => ({ ...c }));
@@ -12323,6 +12293,7 @@
     favoritesReorderDraftOrder = null;
     favoritesReorderSnapshot = null;
     favoritesReorderSnapshotSizes = null;
+    favoritesReorderSnapshotWidgets = null;
     favoritesReorderSnapshotLayout = null;
     favoritesReorderSnapshotEmbeds = null;
     favoritesReorderSnapshotTimes = null;
@@ -12346,22 +12317,13 @@
     }
   }
 
-  async function saveFavoritesLayoutApi(layout, deviceSizes, embedSizes, htmlSizes, htmlZooms, htmlTitles, timeSizes, notificationSizes) {
+  async function saveFavoritesLayoutApi(payload) {
     try {
       const r = await fetch(withToken("settings/favorites-layout"), {
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          layout,
-          favoriteSizes: deviceSizes,
-          embedSizes,
-          htmlSizes,
-          htmlZooms,
-          htmlTitles,
-          timeSizes,
-          notificationSizes,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!r.ok) {
         let msg = "Could not save favorites layout";
@@ -12415,28 +12377,19 @@
     for (const card of notificationCards) notificationSizes[card.id] = card.size || "tall";
     const htmlTitles = htmlTitleOverridesForLayout(layout);
     return {
-      deviceSizes: normalizedFavoriteSizes(deviceOrder),
+      favoriteSizes: normalizedFavoriteSizes(deviceOrder),
       embedSizes,
       htmlSizes,
       htmlZooms,
       htmlTitles,
       timeSizes,
       notificationSizes,
+      widgetSizes: { ...widgetSizes },
     };
   }
 
-  async function persistFavoriteLayout(layout) {
-    const sizes = favoriteLayoutSizePayloads(layout);
-    return saveFavoritesLayoutApi(
-      layout,
-      sizes.deviceSizes,
-      sizes.embedSizes,
-      sizes.htmlSizes,
-      sizes.htmlZooms,
-      sizes.htmlTitles,
-      sizes.timeSizes,
-      sizes.notificationSizes
-    );
+  async function persistFavoriteLayout(layout, extra) {
+    return saveFavoritesLayoutApi({ layout, ...favoriteLayoutSizePayloads(layout), ...extra });
   }
 
   async function finishFavoritesReorderMode() {
@@ -12459,6 +12412,7 @@
     if (favoritesReorderSnapshot) replaceList(favorites, favoritesReorderSnapshot);
     if (favoritesReorderSnapshotSizes) favoriteSizes = { ...favoritesReorderSnapshotSizes };
     else favoriteSizes = {};
+    if (favoritesReorderSnapshotWidgets) replaceMap(widgetSizes, favoritesReorderSnapshotWidgets);
     if (favoritesReorderSnapshotLayout) replaceList(favoritesLayout, favoritesReorderSnapshotLayout.slice());
     if (favoritesReorderSnapshotEmbeds) replaceList(embedCards, favoritesReorderSnapshotEmbeds.map((c) => ({ ...c })));
     if (favoritesReorderSnapshotTimes) replaceList(timeCards, favoritesReorderSnapshotTimes.map((c) => ({ ...c })));
@@ -12779,54 +12733,79 @@
     timeTickTimer = setInterval(tickFavoriteTimeCards, 1000);
   }
 
-  const FAV_TILE_MENU_SELECTOR = ".fav-time-menu, .fav-embed-menu, .fav-notif-menu, .fav-html-menu";
+  let favMenu = null; // the open one: { el, btn, close }
 
-  function favTileMenuButtonFor(menu) {
-    const actions = menu?.parentElement;
-    if (!actions) return null;
-    return actions.querySelector(".fav-time-menu-btn, .fav-embed-menu-btn, .fav-notif-menu-btn, .fav-html-menu-btn");
+  function closeFavMenu() {
+    favMenu?.close();
   }
 
-  function closeFavTileOverflowMenu(menu, menuBtn) {
-    if (!menu) return;
-    menu.hidden = true;
-    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
-    if (menu._outsideCleanup) {
-      menu._outsideCleanup();
-      menu._outsideCleanup = null;
-    }
+  // The button with the options of a card. The menu is put on the page and not in the card,
+  // because a card cuts off what does not fit in it. items: [label, action, "danger"]
+  function makeFavMenuButton(label, items) {
+    const btn = ce("button", "fav-menu-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-haspopup", "menu");
+    btn.setAttribute("aria-expanded", "false");
+    btn.textContent = "\u22ef";
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (favMenu?.btn === btn) closeFavMenu();
+      else openFavMenu(btn, label, items);
+    });
+    return btn;
   }
 
-  function closeAllOpenFavTileOverflowMenus() {
-    for (const menu of document.querySelectorAll(FAV_TILE_MENU_SELECTOR)) {
-      if (menu.hidden) continue;
-      closeFavTileOverflowMenu(menu, favTileMenuButtonFor(menu));
+  function openFavMenu(btn, label, items) {
+    closeFavMenu();
+    const el = ce("div", "fav-menu");
+    el.setAttribute("role", "menu");
+    el.setAttribute("aria-label", label);
+    for (const [text, act, kind] of items) {
+      const item = ce("button", "fav-menu-item" + (kind ? " " + kind : ""));
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.textContent = text;
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeFavMenu();
+        act();
+      });
+      el.appendChild(item);
     }
-  }
-
-  function toggleFavTileOverflowMenu(menuBtn, menu) {
-    if (!menu.hidden) {
-      closeFavTileOverflowMenu(menu, menuBtn);
-      return;
-    }
-    closeAllOpenFavTileOverflowMenus();
-    menu.hidden = false;
-    menuBtn.setAttribute("aria-expanded", "true");
-    const onOutside = (e) => {
-      if (menu.contains(e.target) || menuBtn.contains(e.target)) return;
-      closeFavTileOverflowMenu(menu, menuBtn);
-    };
+    appendPopup(el);
+    const r = btn.getBoundingClientRect();
+    const below = r.bottom + 6;
+    const fits = below + el.offsetHeight <= window.innerHeight - 8;
+    el.style.top = Math.max(8, fits ? below : r.top - 6 - el.offsetHeight) + "px";
+    el.style.left = Math.max(8, Math.min(r.right, window.innerWidth - 8) - el.offsetWidth) + "px";
+    // Only when the card itself moves: other parts of the page scroll too.
+    const onScroll = () => { if (Math.abs(btn.getBoundingClientRect().top - r.top) > 4) closeFavMenu(); };
+    const onOutside = (e) => { if (!el.contains(e.target) && !btn.contains(e.target)) closeFavMenu(); };
     const onKey = (e) => {
-      if (e.key === "Escape") closeFavTileOverflowMenu(menu, menuBtn);
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      closeFavMenu();
+      btn.focus();
     };
-    setTimeout(() => {
-      document.addEventListener("click", onOutside);
-      document.addEventListener("keydown", onKey);
-    }, 0);
-    menu._outsideCleanup = () => {
-      document.removeEventListener("click", onOutside);
-      document.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", closeFavMenu);
+    btn.setAttribute("aria-expanded", "true");
+    favMenu = {
+      btn,
+      close() {
+        favMenu = null;
+        document.removeEventListener("pointerdown", onOutside, true);
+        document.removeEventListener("scroll", onScroll, true);
+        document.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("resize", closeFavMenu);
+        btn.setAttribute("aria-expanded", "false");
+        el.remove();
+      },
     };
+    el.firstElementChild?.focus({ preventScroll: true });
   }
 
   function makeTimeFavoriteCard(card) {
@@ -12837,41 +12816,13 @@
     el.setAttribute("aria-label", TIME_STYLE_LABELS[style] || "Time");
 
     const actions = ce("div", "fav-time-actions");
-    const menuBtn = ce("button", "fav-time-menu-btn");
-    menuBtn.type = "button";
-    menuBtn.setAttribute("aria-label", "Time tile options");
-    menuBtn.setAttribute("aria-haspopup", "menu");
-    menuBtn.textContent = "\u22ef";
-    const menu = ce("div", "fav-time-menu");
-    menu.hidden = true;
-    menu.setAttribute("role", "menu");
-    const editBtn = ce("button", "fav-time-menu-item");
-    editBtn.type = "button";
-    editBtn.setAttribute("role", "menuitem");
-    editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      openTimeTileEditor(card);
-    });
-    const delBtn = ce("button", "fav-time-menu-item danger");
-    delBtn.type = "button";
-    delBtn.setAttribute("role", "menuitem");
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      const ok = await confirmAction({ message: "Delete this time tile?", confirmLabel: "Delete", danger: true });
-      if (ok) await deleteTimeCard(card.id);
-    });
-    menu.appendChild(editBtn);
-    menu.appendChild(delBtn);
-    menuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFavTileOverflowMenu(menuBtn, menu);
-    });
-    actions.appendChild(menuBtn);
-    actions.appendChild(menu);
+    actions.appendChild(makeFavMenuButton("Time tile options", [
+      ["Edit", () => openTimeTileEditor(card)],
+      ["Delete", async () => {
+        const ok = await confirmAction({ message: "Delete this time tile?", confirmLabel: "Delete", danger: true });
+        if (ok) await deleteTimeCard(card.id);
+      }, "danger"],
+    ]));
     el.appendChild(actions);
 
     const body = ce("div", "fav-time-body");
@@ -13026,6 +12977,7 @@
         closeTimeTileEditor();
         if (viewOn("favorites")) renderFavoritesView();
         updateQuickNavVisibility();
+        if (!popup._existing) showNewFavorite();
         flash(popup._existing ? "Time tile updated" : "Time tile added");
       });
     }
@@ -13070,43 +13022,15 @@
       hapticTap();
       expandEmbedCard(el, expandBtn);
     });
-    const menuBtn = ce("button", "fav-embed-menu-btn");
-    menuBtn.type = "button";
-    menuBtn.setAttribute("aria-label", "Embed options");
-    menuBtn.setAttribute("aria-haspopup", "menu");
-    menuBtn.textContent = "\u22ef";
-    const menu = ce("div", "fav-embed-menu");
-    menu.hidden = true;
-    menu.setAttribute("role", "menu");
-    const editBtn = ce("button", "fav-embed-menu-item");
-    editBtn.type = "button";
-    editBtn.setAttribute("role", "menuitem");
-    editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      openEmbedEditor(card);
-    });
-    const delBtn = ce("button", "fav-embed-menu-item danger");
-    delBtn.type = "button";
-    delBtn.setAttribute("role", "menuitem");
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      closeFavTileOverflowMenu(menu, menuBtn);
-      const ok = await confirmAction({ message: "Delete this embed card?", confirmLabel: "Delete", danger: true });
-      if (ok) await deleteEmbedCard(card.id);
-    });
-    menu.appendChild(editBtn);
-    menu.appendChild(delBtn);
-    menuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFavTileOverflowMenu(menuBtn, menu);
-    });
     actions.appendChild(openBtn);
     actions.appendChild(expandBtn);
-    actions.appendChild(menuBtn);
-    actions.appendChild(menu);
+    actions.appendChild(makeFavMenuButton("Embed options", [
+      ["Edit", () => openEmbedEditor(card)],
+      ["Delete", async () => {
+        const ok = await confirmAction({ message: "Delete this embed card?", confirmLabel: "Delete", danger: true });
+        if (ok) await deleteEmbedCard(card.id);
+      }, "danger"],
+    ]));
     head.appendChild(actions);
     el.appendChild(head);
 
@@ -13298,6 +13222,7 @@
         closeEmbedEditor();
         if (viewOn("favorites")) renderFavoritesView();
         updateQuickNavVisibility();
+        if (!popup._existing) showNewFavorite();
         flash(popup._existing ? "Embed updated" : "Embed added");
       });
     }
@@ -13315,45 +13240,114 @@
     if (existing?.url) popup._urlInput.dispatchEvent(new Event("input"));
   }
 
+  // The calendar and Announce: there is one of each, and it is there when its key is in the layout.
+  async function setFavoriteWidget(key, on) {
+    const before = favoritesLayout.slice();
+    const next = before.filter((k) => k !== key);
+    if (on) next.push(key);
+    replaceList(favoritesLayout, next);
+    if (viewOn("favorites")) renderFavoritesView();
+    // The hub adds Announce by itself unless it is told that it was removed.
+    const saved = await persistFavoriteLayout(next, key === ANNOUNCE_KEY ? { announceHidden: !on } : null);
+    if (!saved) replaceList(favoritesLayout, before);
+    if (viewOn("favorites")) renderFavoritesView();
+    updateQuickNavVisibility();
+    return saved;
+  }
+
+  async function removeFavoriteWidget(key, name) {
+    const ok = await confirmAction({ message: "Remove " + name + " from Favorites?", confirmLabel: "Remove", danger: true });
+    if (!ok || !(await setFavoriteWidget(key, false))) return false;
+    flash(name + " removed");
+    return true;
+  }
+
+  async function addFavoriteWidget(key, name) {
+    if (!(await setFavoriteWidget(key, true))) return;
+    showNewFavorite();
+    flash(name + " added");
+  }
+
+  // New widgets are put at the end, which can be far down.
+  function showNewFavorite() {
+    if (!viewOn("favorites")) return;
+    const tiles = viewBody("favorites").querySelectorAll("[data-fav-key]");
+    tiles[tiles.length - 1]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  const FAV_WIDGETS = [
+    { name: "Google Calendar", about: "Your events by day, week or month, or as a list", svg: CALENDAR_SVG, key: CALENDAR_KEY,
+      missing: () => !calendarCount && "Connect your calendar first, in Hubitat: Apps \u2192 mDash Tablet \u2192 Google Calendar", add: () => addFavoriteWidget(CALENDAR_KEY, "Calendar") },
+    { name: "Announce", about: "Record a message and play it on your speakers", svg: WIDGET_ANNOUNCE_SVG, key: ANNOUNCE_KEY,
+      missing: () => !announceReady && "Choose your speakers first, in Hubitat: Apps \u2192 mDash Tablet \u2192 Announcements", add: () => addFavoriteWidget(ANNOUNCE_KEY, "Announce") },
+    { name: "Time", about: "A clock, with seconds or the date if you like", svg: WIDGET_TIME_SVG, add: () => openTimeTileEditor(null) },
+    { name: "Notifications", about: "The latest messages from your hub", svg: WIDGET_NOTIF_SVG, add: () => addNotificationTile() },
+    { name: "Web page", about: "A page or video that gives you an embed link", svg: WIDGET_WEB_SVG, add: () => openEmbedEditor(null) },
+    { name: "HTML tile", about: "A tile that a Hubitat device makes, such as Tile Builder", svg: WIDGET_HTML_SVG,
+      missing: () => !htmlTiles.length && "Choose the devices first, in Hubitat: Apps \u2192 mDash Tablet \u2192 HTML tiles", add: () => postCall("openHtmlTilePicker") },
+  ];
+
+  function makeWidgetList(onPick) {
+    const list = ce("div", "fav-widget-list");
+    for (const w of FAV_WIDGETS) {
+      const there = !!w.key && favoritesLayout.includes(w.key);
+      const missing = !there && w.missing?.();
+      const btn = ce("button", "fav-widget" + (missing ? " is-missing" : there ? " is-there" : ""));
+      btn.type = "button";
+      btn.disabled = there || !!missing;
+      const icon = ce("span", "fav-widget-icon");
+      icon.innerHTML = w.svg;
+      const text = ce("span", "fav-widget-text");
+      const name = ce("span", "fav-widget-name");
+      name.textContent = w.name;
+      const about = ce("span", "fav-widget-about");
+      about.textContent = there ? "Already in Favorites" : missing || w.about;
+      text.append(name, about);
+      btn.append(icon, text);
+      btn.addEventListener("click", () => {
+        hapticTap();
+        onPick?.();
+        void w.add();
+      });
+      list.appendChild(btn);
+    }
+    return list;
+  }
+
+  function openWidgetPicker() {
+    const popup = ce("div", "confirm-popup open");
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-modal", "true");
+    popup.setAttribute("aria-labelledby", "fav-widget-title");
+    const panel = ce("div", "confirm-panel fav-widget-panel");
+    const heading = ce("h2", "fav-embed-editor-heading");
+    heading.id = "fav-widget-title";
+    heading.textContent = "Add a widget";
+    const help = ce("p", "fav-embed-editor-help");
+    help.textContent = "To add a device instead, tap the star on its card.";
+    const actions = ce("div", "confirm-actions");
+    const cancel = ce("button", "ghost-btn confirm-cancel");
+    cancel.type = "button";
+    cancel.textContent = "Close";
+    actions.appendChild(cancel);
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      popup.remove();
+    };
+    document.addEventListener("keydown", onKey);
+    panel.append(heading, help, makeWidgetList(close), actions);
+    popup.appendChild(panel);
+    bindPopupDismiss(popup, panel, cancel, close);
+    appendPopup(popup);
+    panel.querySelector(".fav-widget:not(:disabled)")?.focus({ preventScroll: true });
+  }
+
   function renderFavoritesEmptyState(body) {
     const wrap = ce("div", "fav-empty");
     const p = ce("p");
-    p.textContent = "Tap the star on any device to add it here, or add an embedded, time, notifications, or HTML tile.";
-    const actions = ce("div", "fav-empty-actions");
-    const addEmbedBtn = ce("button", "confirm-btn fav-add-embed-btn");
-    addEmbedBtn.type = "button";
-    addEmbedBtn.textContent = "Add embedded";
-    addEmbedBtn.addEventListener("click", () => {
-      hapticTap();
-      openEmbedEditor(null);
-    });
-    const addTimeBtn = ce("button", "ghost-btn fav-add-time-btn");
-    addTimeBtn.type = "button";
-    addTimeBtn.textContent = "Add time";
-    addTimeBtn.addEventListener("click", () => {
-      hapticTap();
-      openTimeTileEditor(null);
-    });
-    const addNotifBtn = ce("button", "ghost-btn fav-add-notif-btn");
-    addNotifBtn.type = "button";
-    addNotifBtn.textContent = "Add notifications";
-    addNotifBtn.addEventListener("click", () => {
-      hapticTap();
-      void addNotificationTile();
-    });
-    const addHtmlBtn = ce("button", "ghost-btn fav-add-html-btn");
-    addHtmlBtn.type = "button";
-    addHtmlBtn.textContent = "Add HTML";
-    addHtmlBtn.addEventListener("click", () => {
-      hapticTap();
-      postCall("openHtmlTilePicker");
-    });
-    actions.appendChild(addEmbedBtn);
-    actions.appendChild(addTimeBtn);
-    actions.appendChild(addNotifBtn);
-    actions.appendChild(addHtmlBtn);
-    wrap.appendChild(p);
-    wrap.appendChild(actions);
+    p.textContent = "Tap the star on any device to add it here, or add a widget:";
+    wrap.append(p, makeWidgetList());
     body.appendChild(wrap);
   }
 
@@ -13425,10 +13419,11 @@
 
   function renderFavoritesView() {
     closeFavoriteTstatModeMenu();
-    closeAllOpenFavTileOverflowMenus();
+    closeFavMenu();
     if (!favoritesReorderActive) closeEmbedExpand();
     const body = viewBody("favorites");
     setViewClass(body, "quick-body quick-body-favorites");
+    postCall("keepCalendarCard");
     body.innerHTML = "";
     if (favHtmlObserver) {
       favHtmlObserver.disconnect();
@@ -13901,31 +13896,10 @@
     });
   }
 
-  if (MENU_ADD_EMBED_BTN) {
-    MENU_ADD_EMBED_BTN.addEventListener("click", () => {
+  if (MENU_ADD_WIDGET_BTN) {
+    MENU_ADD_WIDGET_BTN.addEventListener("click", () => {
       postCall("closePaneMenu");
-      openEmbedEditor(null);
-    });
-  }
-
-  if (MENU_ADD_TIME_BTN) {
-    MENU_ADD_TIME_BTN.addEventListener("click", () => {
-      postCall("closePaneMenu");
-      openTimeTileEditor(null);
-    });
-  }
-
-  if (MENU_ADD_NOTIF_BTN) {
-    MENU_ADD_NOTIF_BTN.addEventListener("click", () => {
-      postCall("closePaneMenu");
-      void addNotificationTile();
-    });
-  }
-
-  if (MENU_ADD_HTML_BTN) {
-    MENU_ADD_HTML_BTN.addEventListener("click", () => {
-      postCall("closePaneMenu");
-      postCall("openHtmlTilePicker");
+      openWidgetPicker();
     });
   }
 
@@ -15088,6 +15062,7 @@
         if (viewOn("favorites")) renderFavoritesView();
       }
       updateQuickNavVisibility();
+      showNewFavorite();
       flash(selected.size === 1 ? "HTML tile added" : selected.size + " HTML tiles added");
     });
     appendPopup(popup);

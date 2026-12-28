@@ -400,7 +400,7 @@
     layout.menu = id;
     M.updateCamerasLayoutMenuVisibility();
     M.updateSensorsOrgMenuVisibility();
-    M.updateAddEmbedMenuVisibility();
+    M.updateAddWidgetMenuVisibility();
     M.updateReorderMenuLabel();
     M.updateRenameMenuVisibility();
     M.updateExpandAllBtn();
