@@ -20,6 +20,7 @@ class RegDevice {
         asked = [from: from.time, max: options.max]
         events.findAll { it.date.time >= from.time }.sort { -it.date.time }.take(options.max)
     }
+    def events(Map options) { events.findAll { it.name == options.name }.sort { -it.date.time }.take(options.max) }
     def currentState(String a) { attrs.containsKey(a) ? [name: a, value: attrs[a]] : null }
     def setColorTemperature(v) { calls << v }
     def on() { calls << "on"; attrs.switch = "on" }
@@ -428,6 +429,7 @@ def feed = ics(
     vevent("DTSTART;TZID=Europe/London:20190103T090000\nDTEND;TZID=Europe/London:20190103T100000\nRRULE:FREQ=WEEKLY\nEXDATE;TZID=Europe/London:20261231T090000\nUID:weekly\nSUMMARY:Class"),
     vevent("DTSTART;TZID=Europe/London:20270107T110000\nDTEND;TZID=Europe/London:20270107T120000\nRECURRENCE-ID;TZID=Europe/London:20270107T090000\nUID:weekly\nSUMMARY:Class\\; later"),
     vevent("DTSTART:20270114T090000Z\nRECURRENCE-ID:20270114T090000Z\nUID:weekly\nSTATUS:CANCELLED\nSUMMARY:Class"),
+    vevent("DTSTART;TZID=Europe/London:20270121T090000\nDTEND;TZID=Europe/London:20270121T100000\nRECURRENCE-ID;TZID=Europe/London:20270121T090000\nATTENDEE;PARTSTAT=DECLINED;CN=Dana:mailto:dana@example.com\nUID:weekly\nSUMMARY:Class"),
     vevent("DTSTART;VALUE=DATE:20270101\nDTEND;VALUE=DATE:20270102\nUID:day\nSUMMARY:שנה"),
     vevent("DTSTART:20270105T090000Z\nDTEND:20270105T100000Z\nATTENDEE;PARTSTAT=DECLINED;CN=Dana:mailto:dana@example.com\nUID:no\nSUMMARY:Declined"),
     vevent("DTSTART:20270105T090000Z\nDTEND:20270105T100000Z\nATTENDEE;PARTSTAT=DECLINED;CN=Sam:mailto:sam@example.com\nUID:yes\nSUMMARY:Sam declined"),
@@ -448,10 +450,11 @@ def feedData = reply()
 def titles = feedData.events.c1.collect { it.t }
 check(!RegHub.rendered.data.contains("private-"), "the secret address is not sent to tablets")
 check(feedData.calendars[0].name == "dana" && feedData.from == 20250101 && feedData.to == 20271231 && feedData.tz == "America/New_York", "the calendar's name is sent without the rest of the email address")
-check(titles == ["Dentist, with a very long name", "Class", "Class; later", null, "שנה", "Sam declined"], "old, ended and declined events stay out: " + titles)
+check(titles == ["Dentist, with a very long name", "Class", "Class; later", null, null, "שנה", "Sam declined"], "old, ended and declined events stay out: " + titles)
 check(feedData.events.c1[0] == [s: "20261228T090000", z: "America/New_York", e: "20261228T100000", t: titles[0], l: "5 Main St Floor 2"], "an event is sent whole, without its alarm: " + feedData.events.c1[0])
 check(feedData.events.c1[1].r == "FREQ=WEEKLY" && feedData.events.c1[1].x == ["20261231T090000"] && feedData.events.c1[1].u == feedData.events.c1[2].u && feedData.events.c1[2].i == "20270107T090000", "a changed time belongs to its series")
 check(feedData.events.c1[3] == [u: feedData.events.c1[1].u, i: "20270114T090000Z", k: 1], "so does a cancelled one: " + feedData.events.c1[3])
+check(feedData.events.c1[4] == [u: feedData.events.c1[1].u, i: "20270121T090000", z: "Europe/London", k: 1], "and a declined one, with the time zone its time is in: " + feedData.events.c1[4])
 RegHub.params = [rev: feedData.rev]
 main.calendarGet()
 check(reply().same == true && !reply().events && !RegHub.asked, "nothing is sent or asked again when nothing changed")
@@ -466,7 +469,7 @@ check(RegHub.asked.size() == 1, "and only once while it has not answered")
 main.calendarArrived([status: 404], [id: "c1"])
 RegHub.params = [:]
 main.calendarGet()
-check(reply().events.c1.size() == 6 && reply().calendars[0].error.contains("reset"), "events stay when the address stops working, with the reason")
+check(reply().events.c1.size() == 7 && reply().calendars[0].error.contains("reset"), "events stay when the address stops working, with the reason")
 RegHub.clock += 16 * 60000L
 main.calendarGet()
 main.calendarArrived([status: 200, data: ics((1..3000).collect { vevent("DTSTART;VALUE=DATE:20270101\nUID:n${it}\nSUMMARY:Event number ${it} with a title of ordinary length") } as String[])], [id: "c1"])
@@ -502,7 +505,15 @@ RegHub.sun = [sunrise: new Date(ms("2026-12-27 07:20")), sunset: new Date(ms("20
 was = historyOf(kind: "lock", id: "7")
 check(was.rise == ms("2026-12-27 07:20") && was.set == ms("2026-12-27 16:35"), "the day's sunrise and sunset go with it")
 check(was.yesterday == ms("2026-12-26 00:00") && was.today == ms("2026-12-27 00:00") && was.tomorrow == ms("2026-12-28 00:00") && was.from == was.yesterday, "the days start at midnight on the hub")
-check(was.events == [[ms("2026-12-26 22:00"), "lock", "locked", 'Front "Door" was locked'], [ms("2026-12-27 08:05"), "lock", "unlocked", "Front Door was unlocked by Dana"]] && was.current == "locked", "a lock sends its changes since yesterday, oldest first: " + was.events)
+check(was.events == [[ms("2026-12-26 22:00"), "lock", "locked", 'Front "Door" was locked'], [ms("2026-12-27 08:05"), "lock", "unlocked", "was unlocked by Dana"]] && was.current == "locked", "a lock sends its changes since yesterday, oldest first: " + was.events)
+check(was.before == "unlocked", "with the state it was in before them")
+def side = new RegDevice(id: 9, displayName: "Door by Garage", attrs: [lock: "unlocked"])
+side.events = [event("2026-12-27 08:05", "lock", "unlocked", "Door by Garage was unlocked [physical]")]
+RegHub.settings.locks = [front, side]
+was = historyOf(kind: "lock", id: "9")
+check(was.containsKey("before") && was.before == null, "or nothing when the hub has no older event")
+check(was.events[0][3] == "was unlocked [physical]", "the name of a lock is not taken for a person")
+was = historyOf(kind: "lock", id: "7")
 check(front.asked == [from: was.yesterday, max: 200] && !front.calls, "one bounded read, and no command")
 hall.events = (0..<600).collect { event("2026-12-27 ${String.format('%02d:%02d', it.intdiv(60), it % 60)}", "temperature", 68 + it % 3) } + [event("2026-12-27 09:30", "thermostatOperatingState", "heating")]
 was = historyOf(kind: "tstat", id: "8")
@@ -636,10 +647,32 @@ RegHub.clock += 1000
 def again = announce(["21"], 70)
 speakerJobs(1L)
 check(cast.attrs.volume == 70, "a second announcement takes over")
-get("announceStop")
+post("announceStop", [job: again.job])
 check(!cast.calls.contains("stop"), "stopping does not wait for the speaker")
 speakerJobs(60000L)
 check(cast.calls.contains("stop") && cast.attrs.volume == 20 && get("announceStatus", [job: again.job]).speakers["21"].state == "stopped", "stop ends it, and the first volume comes back")
+[cast, sonos].each { it.calls.clear() }
+def first = announce(["21", "22"], 60)
+pod.broken = false; pod.busy = 0L
+speakerJobs(1L)
+RegHub.clock += 1000
+def second = announce(["22", "23"], 60)
+speakerJobs(1L)
+now1 = get("announceStatus", [job: first.job]).speakers
+check(now1["21"].state == "playing" && now1["22"].state == "replaced" && get("announceStatus", [job: second.job]).speakers*.value*.state == ["playing", "playing"], "a message to other speakers leaves the first one playing on its own: " + now1)
+pod.calls.clear()
+post("announceStop", [job: first.job])
+speakerJobs(1000L)
+check(cast.calls.contains("stop") && !pod.calls.contains("stop") && get("announceStatus", [job: second.job]).speakers["22"].state == "playing", "which can still be stopped, without stopping the second")
+speakerJobs(60000L)
+check(cast.attrs.volume == 20 && pod.attrs.volume == 30, "and both volumes come back")
+RegHub.clock += 400000L
+(1..4).each { post("announcePart", [id: up + it, part: 0, of: 2, data: "aaaa"]); RegHub.clock += 3000 }
+post("announcePart", [id: up + "5", part: 0, of: 2, data: "aaaa"])
+check(RegHub.rendered.status == 200, "a message that was stopped halfway makes room for a new one")
+(6..9).each { post("announcePart", [id: up + it, part: 0, of: 2, data: "aaaa"]) }
+check(RegHub.rendered.status == 429, "but not one that is still arriving")
+RegHub.clock += 400000L
 RegHub.web = { m, verb -> [status: 401] }
 cast.calls.clear()
 announce(["21"], 60)

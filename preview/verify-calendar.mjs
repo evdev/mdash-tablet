@@ -42,6 +42,7 @@ const spring = list(daily("FREQ=DAILY", "20270312T090000"), "2027-03-13", "2027-
 check(spring.map((e) => at(e, NY)).join() === "09:00,09:00,09:00", "9 AM stays 9 AM when the clocks change");
 const london = list({ s: "20270318T090000", z: "Europe/London", d: "PT1H", t: "x", r: "FREQ=WEEKLY" }, "2027-03-18", "2027-04-01");
 check(london.map((e) => at(e, NY)).join() === "05:00,05:00,04:00", "a series in London follows London's clocks: " + london.map((e) => at(e, NY)));
+same([{ s: "20270111T090000", z: "America/Los_Angeles", d: "PT1H", t: "x", r: "FREQ=WEEKLY;COUNT=3", u: 1 }, { u: 1, i: "20270118T090000", z: "America/Los_Angeles", k: 1 }], "2027-01-01", "2027-01-31", "1/11 1/25", "a declined date of a series in another time zone is left out");
 check(text(list({ s: "20270110T230000", z: "America/Los_Angeles", d: "PT30M", t: "x" }, "2027-01-01", "2027-01-31")[0].first) === "1/11", "a late event in another time zone is on the hub's day");
 const midnight = list({ s: "20270110T220000", z: NY, e: "20270111T000000", t: "x" }, "2027-01-01", "2027-01-31")[0];
 check(midnight.first === midnight.last, "an event that ends at midnight is on one day");

@@ -426,10 +426,10 @@
       const me = job, ids = to.map((s) => s.id), gone = () => job !== me;
       phase = "play"; note = ["Sending", "To " + count(ids.length)];
       ids.forEach((id) => { status[id] = "Sending"; });
-      let started = false;
+      let started = null; // its id on the hub
       onAct = { label: "Stop", run() {
         reset();
-        if (started) M.postJsonSilent("announce/stop", {}).then((r) => { if (!r.ok) say("It did not stop", "The hub did not answer", 4000); });
+        if (started) M.postJsonSilent("announce/stop", { job: started }).then((r) => { if (!r.ok) say("It did not stop", "The hub did not answer", 4000); });
         say("Stopped", started ? "The speakers stop now" : "Nothing was sent");
       } };
       paint();
@@ -454,9 +454,9 @@
         // The pieces went to the local address, but this hub does not have them.
         if (r?.status === 409 && !gone() && sent.local) { localFailedAt = Date.now(); r = await go(true); }
         if (!r) return;
-        if (gone()) { if (r.ok) M.postJsonSilent("announce/stop", {}); return; }
+        if (gone()) { if (r.ok) M.postJsonSilent("announce/stop", { job: r.data.job }); return; }
         if (!r.ok) return failed("Not sent", r.error === "Request failed" ? "The hub did not answer" : r.error || "The hub did not answer");
-        started = true;
+        started = r.data.job;
         await follow(r.data, to, gone, failed);
       } catch (e) {
         if (!gone()) failed("Not sent", /^[A-Z]/.test(e?.message || "") ? e.message : "Check the connection and try again");
@@ -466,7 +466,7 @@
     // The hub only knows what it told the speakers, so this says "Sent", not "Played".
     async function follow({ job: id, ms }, to, gone, failed) {
       const until = Date.now() + ms + 30000;
-      const words = { waiting: "Sending", starting: "Sending", playing: "Playing", done: "Sent", failed: "Didn't play" };
+      const words = { waiting: "Sending", starting: "Sending", playing: "Playing", done: "Sent", failed: "Didn't play", replaced: "New message" };
       let misses = 0;
       while (!gone()) {
         await new Promise((r) => setTimeout(r, 700));
@@ -475,8 +475,8 @@
         if (gone()) return;
         const now = to.map((s) => d?.speakers?.[s.id]?.state || "done");
         to.forEach((s, i) => { status[s.id] = words[now[i]] || ""; });
-        if (now.includes("stopped") || d?.gone) return say("Stopped", "From another tablet, or by a new message");
-        const over = now.every((v) => v === "done" || v === "failed");
+        if (now.includes("stopped") || now.every((v) => v === "replaced") || d?.gone) return say("Stopped", "From another tablet, or by a new message");
+        const over = now.every((v) => v === "done" || v === "failed" || v === "replaced");
         if (over || Date.now() > until) {
           const bad = to.filter((_, i) => now[i] === "failed"), good = to.length - bad.length;
           if (!bad.length) { const s = status; reset(); status = s; note = ["Sent", "To " + count(to.length)]; later(3200, () => { note = null; status = {}; }); return paint(); }
