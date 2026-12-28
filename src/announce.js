@@ -237,7 +237,7 @@
   function build(wrap) {
     wrap.innerHTML = `
     <section class="ann" aria-label="Announce">
-      <div class="ann-talk"><h3>Announce</h3>
+      <div class="ann-talk"><div class="ann-title"><h3>Announce</h3></div>
         <div class="ann-stage">
           <div class="ann-lock" aria-hidden="true">${lock}${up}</div>
           <button class="ann-mic" type="button" aria-label="Hold to record an announcement. While holding, press the up arrow to keep recording hands-free.">${mic}</button>
@@ -257,6 +257,9 @@
     </section>`;
     const $ = (q) => wrap.querySelector(q);
     const card = $(".ann"), btn = $(".ann-mic"), act = $(".ann-act"), vol = $(".music-volume-slider"), list = $(".ann-list");
+    $(".ann-title").append(M.makeFavMenuButton("Announce options", [["Remove", async () => {
+      if (await M.removeFavoriteWidget(M.ANNOUNCE_KEY, "Announce")) { reset(); paint(); } // the microphone is off then
+    }, "danger"]]));
     let speakers = null, lead = 1, ready = true, loadedAt = 0, loading = false, loadFailed = false;
     let picked = new Set(), volume = 50;
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { picked = new Set(s.picked.map(String)); volume = Math.max(5, Math.min(100, Number(s.volume) || 50)); } } catch {}

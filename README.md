@@ -18,7 +18,7 @@ same hub. The hub serves everything itself.
 - **Your own screensaver.** Clock, weather, alerts, sensors, music, photos and more, placed where
   you want them, on screens that change with the time of day, the hub mode and what is happening.
   One tap dismisses it.
-- **Google Calendar.** By day, 4 days, week, month, year or agenda, in a tab and on the screensaver.
+- **Google Calendar.** By day, 4 days, week, month, year or agenda, in a tab, in Favorites and on the screensaver.
   One tap changes the view.
 - **Copies your phone dashboard.** Devices, favorites, room order, triggers and options
   come over in one step.
@@ -83,7 +83,8 @@ Copying and sharing use two pages that the hub's own interface uses (`/hub2/apps
 2. Scroll to **Integrate calendar** and copy **Secret address in iCal format**.
 3. In Hubitat, open **Apps → mDash Tablet → Google Calendar** and paste it.
 
-The **Calendar** tab appears within a few seconds. For the screensaver, add the **Google Calendar** widget
+The **Calendar** tab appears within a few seconds. For Favorites, open its menu and choose
+**Add a widget → Google Calendar**. For the screensaver, add the **Google Calendar** widget
 or the ready-made **Calendar** screen. Repeat the steps for more calendars, up to eight.
 
 - Tap **Day**, **4 days**, **Week**, **Month**, **Year** or **Agenda** on the calendar to change it. Each tablet remembers
@@ -113,7 +114,7 @@ card a tap already does something, so hold it for half a second instead.
 
 Record a message on the tablet and play your own voice on the speakers of the house.
 
-1. In the mDash Tablet app on the hub, open **Announcements** and choose the speakers. The card appears at the top of Favorites. Move it like any favorite.
+1. In the mDash Tablet app on the hub, open **Announcements** and choose the speakers. The card appears at the top of Favorites. Move it like any favorite. If you remove it, **Add a widget** in the menu of Favorites brings it back.
 2. Open the dashboard from its **Cloud** link. Browsers give a page on a plain `http` address no microphone.
 3. Check the speakers, or **All**. Hold the button, talk, and let go to send. Slide left to cancel.
 4. Slide up to lock, and it keeps recording without your finger. Then tap to pause or continue, listen before sending, delete, or send.
@@ -179,6 +180,7 @@ npm install
 npm run preview        # http://localhost:4321 with sample devices (PREVIEW_ANNOUNCE=1 adds the announcement card)
 npm run build          # writes dist/ and hubitat/packageManifest.json
 npm run verify:calendar  # after a build: repeats, time zones and the calendar on screen (needs Playwright)
+npm run verify:widgets   # after a build: adding, removing and resizing the widgets of Favorites (needs Playwright)
 npm run verify:announce  # after a build: recording with a made-up microphone, and both ways to the hub (needs Playwright)
 npm run verify:history  # after a build: which taps open a history and what it says (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)

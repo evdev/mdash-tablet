@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- **Add a widget:** The menu of Favorites opens a list of every widget, with what each one does: Google Calendar, Announce, Time, Notifications, web pages and HTML tiles. One that needs something in the Hubitat app first says where to find it.
+- **Google Calendar in Favorites:** The calendar as a card, with the same views as its tab, in four sizes.
+- **Announce** can be removed from Favorites and added again.
+- **Fix:** The menu of a small card was cut off, so a compact clock could not be deleted. Menus now open on top of the page, with larger buttons.
+
 ## 0.6.0
 
 - **Announcements:** Hold a button, talk, and your own voice plays on the speakers you check, or on all of them. For Chromecast, Google Home, AirPlay, HomePod, Sonos and other speakers that can play a file. Choose the speakers in the Hubitat app under **Announcements**, and the card appears in Favorites.

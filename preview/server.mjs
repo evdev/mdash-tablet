@@ -409,6 +409,7 @@ function normalizeEmbedTitle(raw, url) {
 
 // Announcements: the speakers are made up, and nothing plays. PREVIEW_ANNOUNCE=1 shows the card.
 const ANNOUNCE_LAYOUT_KEY = "a:announce";
+const CALENDAR_LAYOUT_KEY = "a:calendar";
 const announce = {
   speakers: process.env.PREVIEW_ANNOUNCE ? [
     { id: "9101", name: "Kitchen Display", kind: "Chromecast" },
@@ -434,7 +435,7 @@ function announceProgress(job) {
 function normalizeLayoutKey(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
-  if (s === ANNOUNCE_LAYOUT_KEY) return s;
+  if (s === ANNOUNCE_LAYOUT_KEY || s === CALENDAR_LAYOUT_KEY) return s;
   if (s.startsWith("d:")) {
     const rest = s.slice(2);
     if (!/^\d+$/.test(rest)) return null;
@@ -582,7 +583,9 @@ function reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null,
     let key = normalizeLayoutKey(raw);
     if (!key || seen.has(key)) continue;
     if (key === ANNOUNCE_LAYOUT_KEY) {
-      if (!announce.speakers.length) continue;
+      if (!announce.speakers.length || announce.hidden) continue;
+    } else if (key === CALENDAR_LAYOUT_KEY) {
+      // kept
     } else if (key.startsWith("d:")) {
       if (!validDevices.has(key.slice(2))) continue;
     } else if (key.startsWith("e:")) {
@@ -605,7 +608,7 @@ function reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null,
     seen.add(key);
     out.push(key);
   }
-  if (announce.speakers.length && !seen.has(ANNOUNCE_LAYOUT_KEY)) out.unshift(ANNOUNCE_LAYOUT_KEY);
+  if (announce.speakers.length && !announce.hidden && !seen.has(ANNOUNCE_LAYOUT_KEY)) out.unshift(ANNOUNCE_LAYOUT_KEY);
   for (const id of deviceIds) {
     const key = "d:" + id;
     if (!seen.has(key)) {
@@ -651,7 +654,7 @@ function replaceDeviceSlotsInLayout(deviceIds) {
   for (const raw of prev) {
     const key = normalizeLayoutKey(raw);
     if (!key) continue;
-    if (key === ANNOUNCE_LAYOUT_KEY) next.push(key);
+    if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY) next.push(key);
     else if (key.startsWith("d:")) {
       if (di < deviceQueue.length) {
         next.push(deviceQueue[di]);
@@ -1487,7 +1490,7 @@ const server = createServer(async (req, res) => {
       state.config.timeCards || [],
       state.config.notificationCards || []
     );
-    const payload = appendDashSession({ ...state, htmlTiles: htmlTilesForPayload(), hubNow: Date.now() }, auth.renewed);
+    const payload = appendDashSession({ ...state, announceReady: announce.speakers.length > 0, htmlTiles: htmlTilesForPayload(), hubNow: Date.now() }, auth.renewed);
     if (!schedulerMockEnabled()) payload.schedules = [];
     else if (url.searchParams.get("omitSchedules") === "1") payload.schedules = null;
     return res.end(JSON.stringify(payload));
@@ -2636,10 +2639,12 @@ const server = createServer(async (req, res) => {
     const nextLayout = [];
     const seen = new Set();
     const nextDevices = [];
+    if (body.announceHidden != null) announce.hidden = body.announceHidden;
+    if (body.widgetSizes) state.config.widgetSizes = { [CALENDAR_LAYOUT_KEY]: body.widgetSizes[CALENDAR_LAYOUT_KEY] || "full" };
     for (const raw of body.layout) {
       const key = normalizeLayoutKey(raw);
       if (!key || seen.has(key)) continue;
-      if (key === ANNOUNCE_LAYOUT_KEY) {
+      if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY) {
         seen.add(key);
         nextLayout.push(key);
       } else if (key.startsWith("d:")) {
@@ -2809,6 +2814,7 @@ const server = createServer(async (req, res) => {
       htmlSizes: state.config.htmlSizes || {},
       htmlZooms: state.config.htmlZooms || {},
       htmlTitles: state.config.htmlTitles || {},
+      widgetSizes: state.config.widgetSizes || {},
       favoritesLayout: reconciled,
     }));
   }

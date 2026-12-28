@@ -1,4 +1,4 @@
-// mDash Tablet v0.6.0
+// mDash Tablet v0.7.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -17,11 +17,12 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.6.0"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.7.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
 @Field private static final String ANNOUNCE_LAYOUT_KEY = "a:announce"
+@Field private static final String CALENDAR_LAYOUT_KEY = "a:calendar"
 // Sunrise/sunset, the LAN schedule list, and room/capability facts survive from one refresh to the next.
 // Live device attributes do not.
 @Field private static Map SUN_MS_CACHE = new java.util.concurrent.ConcurrentHashMap()
@@ -90,7 +91,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.6.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.7.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -249,7 +250,7 @@ def mainPage() {
                 multiple: true, required: false, showFilter: true, submitOnChange: true
         }
         section(sectionTitleWithCount("HTML tiles", htmlTilesCount), hideable: true, hidden: htmlTilesSectionCollapsed()) {
-            paragraph "<small>Select devices that publish dashboard HTML (for example <b>Tile Builder Storage Driver</b>, vehicle status drivers, or weather tiles). On the Favorites tab, use <b>Add tile → HTML</b> to choose which attributes appear. Attribute names are detected automatically.</small>"
+            paragraph "<small>Select devices that publish dashboard HTML (for example <b>Tile Builder Storage Driver</b>, vehicle status drivers, or weather tiles). On the Favorites tab, use <b>Add a widget → HTML tile</b> to choose which attributes appear. Attribute names are detected automatically.</small>"
             input "htmlTileDevices", "capability.*", title: "HTML source devices",
                 multiple: true, required: false, showFilter: true, submitOnChange: true
         }
@@ -1765,7 +1766,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.6.0.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.7.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1919,7 +1920,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.6.0.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.7.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -2263,6 +2264,7 @@ def renderData() {
     out << ",\"scenesPopupEnabled\":" << (scenesPopupEnabled == null ? "true" : (scenesPopupEnabled == true ? "true" : "false"))
     out << ",\"roomClimateEnabled\":" << (roomClimateEnabled == null ? "true" : (roomClimateEnabled == true ? "true" : "false"))
     out << ",\"calendars\":" << calendarList().size()
+    out << ",\"announceReady\":" << (announceOn() ? "true" : "false")
     out << ",\"schedulerEnabled\":" << (schedulerIsEnabled() ? "true" : "false")
     out << ",\"holidaysAvailable\":" << (holidaysAvailable() ? "true" : "false")
     out << ",\"synagogueAvailable\":" << (synagogueAvailable() ? "true" : "false")
@@ -4926,6 +4928,7 @@ def favoritesJsonFragment() {
     out << embedCardsJsonFragment()
     out << timeCardsJsonFragment()
     out << notificationCardsJsonFragment()
+    out << widgetSizesJsonFragment()
     out << favoritesLayoutJsonFragment()
     return out.toString()
 }
@@ -5369,7 +5372,7 @@ def htmlTilesJsonFragment() {
 def normalizeEmbedLayoutKey(raw) {
     def s = raw?.toString()?.trim()
     if (!s) return null
-    if (s == ANNOUNCE_LAYOUT_KEY) return s
+    if (s == ANNOUNCE_LAYOUT_KEY || s == CALENDAR_LAYOUT_KEY) return s
     if (s.startsWith("d:")) {
         def rest = s.substring(2)
         if (!(rest ==~ /^\d+$/)) return null
@@ -5528,12 +5531,14 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
     def source = preferredLayout != null ? preferredLayout : parseFavoritesLayoutState()
     def out = []
     def seen = new HashSet()
-    boolean announce = announceOn()
+    boolean announce = announceOn() && !state.announceHidden
     for (raw in source) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
         if (key == ANNOUNCE_LAYOUT_KEY) {
             if (!announce) continue
+        } else if (key == CALENDAR_LAYOUT_KEY) {
+            // Stays when no calendar is connected, and then says where to connect one.
         } else if (key.startsWith("d:")) {
             def id = key.substring(2)
             if (!validDevices.contains(id)) continue
@@ -5559,7 +5564,7 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
         seen.add(key)
         out << key
     }
-    // It starts at the top, where it is found after choosing the speakers.
+    // It starts at the top, where it is found after choosing the speakers. Once removed, it is only added from the widget list.
     if (announce && !seen.contains(ANNOUNCE_LAYOUT_KEY)) out.add(0, ANNOUNCE_LAYOUT_KEY)
     for (id in deviceIds) {
         def key = deviceLayoutKey(id)
@@ -5606,7 +5611,7 @@ def replaceDeviceSlotsInLayout(deviceIds) {
     for (raw in prev) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key) continue
-        if (key == ANNOUNCE_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
             next << key
         } else if (key.startsWith("d:")) {
             if (di < deviceQueue.size()) {
@@ -5677,6 +5682,15 @@ def notificationCardsJsonFragment() {
     }
     out << "]"
     return out.toString()
+}
+
+def calendarCardSize(raw) {
+    def size = raw?.toString()
+    return ["wide", "tall", "full", "viewport"].contains(size) ? size : "full"
+}
+
+def widgetSizesJsonFragment() {
+    return ",\"widgetSizes\":{" + jsonStr(CALENDAR_LAYOUT_KEY) + ":" + jsonStr(calendarCardSize(state.calendarCardSize)) + "}"
 }
 
 def favoritesLayoutJsonFragment() {
@@ -6077,10 +6091,18 @@ def saveFavoritesLayout() {
         return renderJsonNoStore('{"ok":false,"error":"invalid favoriteSizes"}', 400)
     }
 
+    def widgetSizes = body?.widgetSizes
+    if (widgetSizes != null && !(widgetSizes instanceof Map)) {
+        return renderJsonNoStore('{"ok":false,"error":"invalid widgetSizes"}', 400)
+    }
+    if (body?.announceHidden == true) state.announceHidden = true
+    else if (body?.announceHidden == false) state.remove("announceHidden")
+    if (widgetSizes != null) state.calendarCardSize = calendarCardSize(widgetSizes[CALENDAR_LAYOUT_KEY])
+
     for (raw in layoutIn) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
-        if (key == ANNOUNCE_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
             seen.add(key)
             nextLayout << key
         } else if (key.startsWith("d:")) {
@@ -6341,7 +6363,7 @@ def saveFavoritesLayout() {
         if (!first) out << ","; first = false
         out << jsonStr(entry.key.toString()) << ":" << jsonStr(entry.value.toString())
     }
-    out << "},\"favoritesLayout\":["
+    out << "}" << widgetSizesJsonFragment() << ",\"favoritesLayout\":["
     first = true
     for (key in nextLayout) {
         if (!first) out << ","; first = false
@@ -7360,7 +7382,10 @@ def announceOn() { return announceChosen().any { announceCanPlay(it) } }
 def initializeAnnounce() {
     announceCleanup(600000L)
     if (announceOn()) announcePlayer()
-    else state.remove("announceError")
+    else {
+        state.remove("announceError")
+        state.remove("announceHidden") // choosing speakers again brings the card back
+    }
 }
 
 // The app that uses the speakers. Null when its code is not on the hub.
