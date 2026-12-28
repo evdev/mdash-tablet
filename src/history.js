@@ -18,12 +18,12 @@
 
   // ---------- kinds ----------
   // read: what a reported value counts as, or null to leave it out. shown: the states drawn on the
-  // day and timed. other: for two states, the one it was in before. did: the words in the list.
+  // day and timed. known: only show it from where its state is known. did: the words in the list.
   // total: the words for how long without a start that day, and for never. icon: of its state now.
   const door = {
     read: (v) => (v === "open" || v === "closed" ? v : null),
     shown: { open: ["Open", "on"] },
-    other: { open: "closed", closed: "open" },
+    known: true,
     did: { open: "Opened", closed: "Closed" },
     now: { open: "Open", closed: "Closed" },
     total: ["Open", "Not opened"],
@@ -36,7 +36,7 @@
       list: () => M.locks,
       read: (v) => (v.startsWith("unlocked") ? "unlocked" : v === "locked" ? "locked" : v === "unknown" ? "unknown" : "jammed"),
       shown: { unlocked: ["Unlocked", "on"], jammed: ["Jammed", "bad"], unknown: ["Unknown", "bad"] },
-      other: { locked: "unlocked", unlocked: "locked" },
+      known: true,
       did: { locked: "Locked", unlocked: "Unlocked", jammed: "Jammed", unknown: "Did not report its state" },
       now: { locked: "Locked", unlocked: "Unlocked", jammed: "Jammed", unknown: "Unknown" },
       total: ["Unlocked", "Not unlocked"],
@@ -46,7 +46,6 @@
       list: () => M.thermostats,
       read: (v) => (v === "heating" || v === "cooling" || v === "fan only" ? v : "idle"),
       shown: { heating: ["Heating", "heat"], cooling: ["Cooling", "cool"], "fan only": ["Fan only", "fan"] },
-      other: {},
       did: { heating: "Heating", cooling: "Cooling", "fan only": "Fan only" },
       now: { heating: "Heating", cooling: "Cooling", "fan only": "Fan only", idle: "Idle" },
       icon: () => TSTAT_SVG,
@@ -72,6 +71,11 @@
   // ---------- reading the answer ----------
   function digest(kind, d) {
     const runs = []; // { at, end, v, text }: one state until the next
+    // Without a change it was as it is now. Otherwise the hub says how it was before, if it still knows.
+    const now = kind.read(String(d.current ?? "").toLowerCase());
+    const changed = d.events.some((e) => e[1] === d.state && kind.read(String(e[2] ?? "").toLowerCase()) != null);
+    const before = changed ? (d.before == null ? null : kind.read(String(d.before).toLowerCase())) : now;
+    if (before) runs.push({ at: d.from, end: d.now, v: before, carried: true });
     const others = [];
     for (const [at, name, value, text] of d.events) {
       if (name !== d.state) { others.push({ at, name, value }); continue; }
@@ -81,10 +85,9 @@
       if (last) last.end = at;
       runs.push({ at, end: d.now, v, text });
     }
-    const now = kind.read(String(d.current ?? "").toLowerCase());
-    // Before the first change the hub remembers, it was in the other state, or as it is now.
-    const before = runs.length ? kind.other[runs[0].v] : now;
-    if (before) runs.unshift({ at: d.from, end: runs[0]?.at ?? d.now, v: before, carried: true });
+    // A door or lock is only shown from where it is known. A thermostat still has its temperatures.
+    const unknown = changed && !before && kind.known;
+    const from = unknown ? Math.max(d.from, runs[0].at) : d.from;
     // Several steps to one temperature are one change.
     const changes = others.filter((o, i) => {
       if (!/Setpoint$/.test(o.name)) return true;
@@ -94,7 +97,7 @@
       const last = list.slice(0, i).reverse().find((n) => n.name === o.name);
       return !last || String(last.value) !== String(o.value);
     });
-    return { ...d, runs, changes, now, nowMs: d.now };
+    return { ...d, from, unknown, runs, changes, now, nowMs: d.now };
   }
 
   const CHANGE_TEXT = {
@@ -195,7 +198,9 @@
     const list = listOf(win);
     const side = el("div", "hist-side");
     side.appendChild(list);
-    if (d.from > d.yesterday) side.appendChild(el("div", "hist-note", "This device reports so often that only the time from " + win.clock(d.from) + (d.from < d.today ? " yesterday" : "") + " was read."));
+    const since = win.clock(d.from) + (d.from < d.today ? " yesterday" : "");
+    if (d.unknown) side.appendChild(el("div", "hist-note", "The hub has nothing about this device from before " + since + "."));
+    else if (d.from > d.yesterday) side.appendChild(el("div", "hist-note", "This device reports so often that only the time from " + since + " was read."));
     body.replaceChildren(graph, side);
     win.pick = (warm ? temperatures : ribbons)(win, graph);
   }
@@ -300,7 +305,7 @@
     for (const day of [...win.days].reverse()) {
       const row = el("div", "hist-day");
       const head = el("div", "hist-day-head");
-      head.append(el("b", "", day.name), el("span", "", day.to > day.from ? totalText(kind, day) : "The hub no longer has this day"));
+      head.append(el("b", "", day.name), el("span", "", day.to > day.from ? totalText(kind, day) : "The hub has nothing from this day"));
       const names = el("div", "hist-names");
       const ribbon = el("div", "hist-ribbon");
       ribbon.style.setProperty("--full", width + "px");
@@ -663,7 +668,7 @@
       ul.appendChild(el("li", "hist-list-day", day.name));
       const rows = rowsOf(win, day);
       if (!rows.length) {
-        ul.appendChild(el("li", "hist-none", day.to <= day.from ? "The hub no longer has this day" : day.b > d.nowMs ? "Nothing happened yet" : "Nothing happened"));
+        ul.appendChild(el("li", "hist-none", day.to <= day.from ? "The hub has nothing from this day" : day.b > d.nowMs ? "Nothing happened yet" : "Nothing happened"));
       }
       for (const r of rows) {
         const li = el("li");

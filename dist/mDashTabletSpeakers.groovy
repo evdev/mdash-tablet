@@ -1,4 +1,4 @@
-// mDash Tablet Speakers v0.7.0
+// mDash Tablet Speakers v0.7.1
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -38,8 +38,11 @@ def mainPage() {
 def installed() {}
 def updated() {}
 
-// The announcement being played, by installed app. Jobs run at the same time, so this is not in state.
+// The announcements being played, by id. Jobs run at the same time, so this is not in state.
 @Field private static Map PLAYING = new java.util.concurrent.ConcurrentHashMap()
+// The id of the last announcement for each speaker, and the speaker, by device id.
+@Field private static Map LATEST = new java.util.concurrent.ConcurrentHashMap()
+@Field private static Map DEVICES = new java.util.concurrent.ConcurrentHashMap()
 // A speaker's volume from before an announcement, by device id: [was, set].
 @Field private static Map VOLUMES = new java.util.concurrent.ConcurrentHashMap()
 
@@ -47,35 +50,45 @@ def updated() {}
 
 // job: id, url, ms (length), volume (null leaves it as it is)
 void play(Map job, List speakers) {
-    def run = [id: job.id, url: job.url, ms: job.ms as long, volume: job.volume, stopped: false,
+    long started = now()
+    for (id in new ArrayList(PLAYING.keySet())) {
+        def old = PLAYING.get(id)
+        if (old && started - old.at > old.ms * 2 + 120000L) PLAYING.remove(id)
+    }
+    def run = [id: job.id, at: started, url: job.url, ms: job.ms as long, volume: job.volume, stopped: false,
         devices: [:], speakers: new java.util.concurrent.ConcurrentHashMap()]
     for (d in speakers) {
         run.devices[d.id.toString()] = d
         run.speakers[d.id.toString()] = [state: "waiting"]
+        DEVICES.put(d.id.toString(), d)
     }
-    PLAYING.put(app.id.toString(), run)
+    PLAYING.put(run.id, run)
+    // From here on these speakers are this one's. One on other speakers goes on.
+    run.devices.keySet().each { id -> LATEST.put(id, run.id) }
     run.devices.keySet().each { id -> runInMillis(1, "playOn", [data: [job: run.id, id: id], overwrite: false]) }
 }
 
-// By device id: state is waiting, starting, playing, done or failed. left is how long it still plays.
+// By device id: state is waiting, starting, playing, done, failed, stopped or replaced (by a newer announcement). left is how long it still plays.
 Map progress(String jobId) {
-    def run = PLAYING.get(app.id.toString())
-    if (run == null || run.id != jobId) return null
+    def run = jobId ? PLAYING.get(jobId) : null
+    if (run == null) return null
     def out = [:]
     run.speakers.each { id, s ->
         long left = s.at ? Math.max(0L, s.at + run.ms - now()) : 0L
         def state = s.state == "playing" && !left ? "done" : s.state
-        out[id] = [state: run.stopped && state != "failed" ? "stopped" : state, left: run.stopped ? 0L : left]
+        if (run.stopped && state != "failed") state = "stopped"
+        else if (LATEST.get(id) != run.id && !(state in ["done", "failed"])) state = "replaced"
+        out[id] = [state: state, left: state in ["stopped", "replaced"] ? 0L : left]
     }
     return out
 }
 
-void halt() {
-    def run = PLAYING.get(app.id.toString())
+void halt(String jobId) {
+    def run = jobId ? PLAYING.get(jobId) : null
     if (run == null || run.stopped) return
     run.stopped = true
     run.speakers.each { id, s ->
-        if (s.at && s.at + run.ms > now()) runInMillis(1, "stopOn", [data: [job: run.id, id: id], overwrite: false])
+        if (LATEST.get(id) == run.id && s.at && s.at + run.ms > now()) runInMillis(1, "stopOn", [data: [job: run.id, id: id], overwrite: false])
     }
 }
 
@@ -84,7 +97,7 @@ void halt() {
 void playOn(Map data) {
     def run = runOf(data)
     def dev = run?.devices?.get(data.id)
-    if (dev == null || run.stopped) return
+    if (dev == null || run.stopped || LATEST.get(data.id) != run.id) return
     run.speakers[data.id] = [state: "starting"]
     // Sonos and Chromecast+ put the volume back by themselves. For others the plain command is the one they all have.
     boolean restores = false
@@ -114,16 +127,16 @@ void playOn(Map data) {
 void stopOn(Map data) {
     def run = runOf(data)
     def dev = run?.devices?.get(data.id)
-    if (dev == null) return
+    if (dev == null || LATEST.get(data.id) != run.id) return
     try { if (dev.hasCommand("stop")) dev.stop() } catch (e) { log.warn "mDash Tablet Speakers: ${dev.displayName} did not stop: ${e.message ?: e}" }
     runInMillis(800, "restoreVolume", [data: data, overwrite: false])
 }
 
 void restoreVolume(Map data) {
-    def run = PLAYING.get(app.id.toString())
+    def run = PLAYING.get(LATEST.get(data.id) ?: "")
     // A newer announcement on this speaker puts the volume back when it is over.
-    if (run != null && run.id != data.job && run.devices.containsKey(data.id) && run.speakers[data.id]?.state != "failed" && !run.stopped) return
-    def dev = run?.devices?.get(data.id) ?: PLAYING.get("device:" + data.id)
+    if (run != null && run.id != data.job && run.speakers[data.id]?.state != "failed" && !run.stopped) return
+    def dev = DEVICES.get(data.id)
     def v = VOLUMES.remove(data.id)
     if (dev == null || v == null) return
     try {
@@ -133,8 +146,7 @@ void restoreVolume(Map data) {
 }
 
 private Map runOf(Map data) {
-    def run = PLAYING.get(app.id.toString())
-    return run?.id == data?.job ? run : null
+    return data?.job ? PLAYING.get(data.job) : null
 }
 
 private void raiseVolume(dev, String id, int volume) {
@@ -142,7 +154,6 @@ private void raiseVolume(dev, String id, int volume) {
         def before = VOLUMES.get(id)
         def was = before != null ? before.was : volumeOf(dev)
         if (was != null && was != volume) VOLUMES.put(id, [was: was, set: volume])
-        PLAYING.put("device:" + id, dev)
         if (volumeOf(dev) != volume) setVolumeOf(dev, volume)
     } catch (e) {
         // A speaker that will not change its volume can still play the message.

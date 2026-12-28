@@ -427,7 +427,8 @@ const announce = {
 function announceProgress(job) {
   return Object.fromEntries(job.speakers.map((id) => {
     const left = Math.max(0, job.at + job.ms - Date.now());
-    const state = announce.failing.has(id) ? "failed" : job.stopped ? "stopped" : left ? "playing" : "done";
+    const newer = announce.jobs.slice(announce.jobs.indexOf(job) + 1).some((j) => j.speakers.includes(id));
+    const state = announce.failing.has(id) ? "failed" : job.stopped ? "stopped" : !left ? "done" : newer ? "replaced" : "playing";
     return [id, { state, left }];
   }));
 }
@@ -1245,8 +1246,8 @@ const server = createServer(async (req, res) => {
     };
     if (p === "/announce") return answer({ ok: true, ready: announce.ready, lead: 1, speakers: announce.speakers });
     if (p === "/announce/status") {
-      const job = announce.jobs.at(-1);
-      return answer(job?.job === url.searchParams.get("job") ? { ok: true, speakers: announceProgress(job) } : { ok: true, gone: true, speakers: {} });
+      const job = announce.jobs.find((j) => j.job === url.searchParams.get("job"));
+      return answer(job ? { ok: true, speakers: announceProgress(job) } : { ok: true, gone: true, speakers: {} });
     }
     const body = await readJsonBody(req);
     if (p === "/announce/part") {
@@ -1264,7 +1265,8 @@ const server = createServer(async (req, res) => {
       return answer({ ok: true, job: job.job, ms: job.ms });
     }
     if (p === "/announce/stop") {
-      if (announce.jobs.length) announce.jobs.at(-1).stopped = true;
+      const job = announce.jobs.find((j) => j.job === body.job);
+      if (job) job.stopped = true;
       return answer({ ok: true });
     }
     // For the tests: what was played, and which speakers do not work.

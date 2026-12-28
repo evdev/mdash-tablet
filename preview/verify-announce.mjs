@@ -199,7 +199,7 @@ async function slowPermission() {
 
 try {
   const only = process.env.ONLY?.split(",");
-  const parts = { holdAndSend, notSent, plain, slowPermission, lockAndCloud, failing, empty };
+  const parts = { holdAndSend, notSent, plain, slowPermission, lockAndCloud, twoTablets, failing, empty };
   for (const [name, run] of Object.entries(parts)) if (!only || only.includes(name)) await run();
 } finally {
   await browser.close();
@@ -224,6 +224,24 @@ async function failing() {
   await hub({ ready: true });
   check(!page.errors.length, "no errors: " + page.errors.join("; "));
   await page.context().close();
+}
+
+async function twoTablets() {
+  const [one, two] = [await open({ picked: ["9101"] }), await open({ picked: ["9103"] })];
+  for (const [page, secs] of [[one, 8000], [two, 1500]]) {
+    await down(page);
+    await page.waitForTimeout(secs);
+    await page.mouse.up();
+    check(await says(page, "Playing"), "each tablet plays its own message");
+  }
+  await one.waitForTimeout(1500);
+  check((await line(one)).includes("Playing"), "a message to other speakers does not end the first one");
+  await one.click(".ann-act");
+  check(await says(one, "Stopped"), "which can still be stopped");
+  const [first, second] = (await hub()).jobs.slice(-2);
+  check(first.stopped && !second.stopped, "without stopping the other");
+  await one.context().close();
+  await two.context().close();
 }
 
 async function empty() {

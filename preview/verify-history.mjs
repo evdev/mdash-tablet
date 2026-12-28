@@ -142,7 +142,7 @@ async function words() {
   await lock.click();
   await page.waitForSelector(".hist-body .ghost-btn");
   check((await popup(page).innerText()).includes("could not give"), "a failed read says so");
-  answer = { ...frame, state: "lock", current: "locked", events: [
+  answer = { ...frame, state: "lock", current: "locked", before: "locked", events: [
     [at(-2), "lock", "unlocked", "Front Door was unlocked by Sam"], [at(1), "lock", "locked", "Front Door was locked"],
     [at(8), "lock", "unlocked", "Front Door was unlocked by Dana [physical]"], [at(8, 1), "lock", "unlocked"], [at(8, 12), "lock", "locked", "Front Door was locked [digital]"],
   ] };
@@ -172,7 +172,18 @@ async function words() {
   check((await page.locator(".hist-side").innerText()).includes("Nothing happened yet") && !(await page.locator(".hist-piece").count()), "a quiet day says so");
   await shut(page);
 
-  answer = { ...frame, rise: at(7, 20), set: at(16, 35), state: "lock", current: "locked", events: [600, 603, 606].flatMap((m) => [[at(0, m), "lock", "unlocked"], [at(0, m + 1), "lock", "locked"]]) };
+  answer = { ...frame, state: "lock", current: "locked", before: null, events: [[at(15), "lock", "locked"], [at(15, 20), "lock", "unlocked"], [at(15, 25), "lock", "locked"]] };
+  await lock.click();
+  await page.waitForSelector(".hist-piece");
+  check((await heads()).join(" / ") === "Once, 5 min in all / The hub has nothing from this day" && (await page.locator(".hist-side").innerText()).includes("nothing about this device from before 3:00 PM"), "where the hub's events begin later, nothing is claimed about the time before: " + (await heads()).join(" / "));
+  await shut(page);
+  answer = { ...answer, before: "locked", events: answer.events.slice(0, 1) };
+  await lock.click();
+  await page.waitForSelector(".hist-day");
+  check((await heads()).join(" / ") === "Not unlocked / Not unlocked" && !(await page.locator(".hist-piece").count()), "a state reported again is not a change: " + (await heads()).join(" / "));
+  await shut(page);
+
+  answer = { ...frame, rise: at(7, 20), set: at(16, 35), state: "lock", current: "locked", before: "locked", events: [600, 603, 606].flatMap((m) => [[at(0, m), "lock", "unlocked"], [at(0, m + 1), "lock", "locked"]]) };
   await lock.click();
   await page.waitForSelector(".hist-piece");
   await page.locator(".hist-piece").first().click();
@@ -206,7 +217,7 @@ async function words() {
   check(/^(6:5\d|7:0\d) AM\|Inside 67(\.\d)?°, heating, target 70°\|Outside 37°$/.test(read), "pointing at the day reads all three at that moment: " + read);
   await page.mouse.move(plot.x + plot.width * (20 / 24), plot.y + 40);
   check(/^(7:5\d|8:0\d) PM\|Outside 50° expected$/.test(await flat(".hist-tip")), "and later today only what is expected outside: " + await flat(".hist-tip"));
-  check((await page.locator(".hist-list .hist-none").last().innerText()).includes("no longer has this day"), "a day that was not read says so");
+  check((await page.locator(".hist-list .hist-none").last().innerText()).includes("has nothing from this day"), "a day that was not read says so");
   await shut(page);
   await page.locator(".quick-fav-tstat .quick-fav-tstat-state-txt").first().click();
   await page.waitForSelector(".hist-air");

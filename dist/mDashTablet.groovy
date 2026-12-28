@@ -1,4 +1,4 @@
-// mDash Tablet v0.7.0
+// mDash Tablet v0.7.1
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -17,7 +17,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.7.0"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.7.1"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -91,7 +91,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.7.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.7.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -1766,7 +1766,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.7.0.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.7.1.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1920,7 +1920,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.7.0.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.7.1.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -7173,7 +7173,7 @@ def calendarParse(String raw, String me, int from, int to) {
             if (!series.containsKey(uid)) series[uid] = series.size() + 1
             e.u = series[uid]
         } else e.remove("u")
-        if (e.k) e.keySet().retainAll(["u", "i", "iz", "k"])
+        if (e.k) e.keySet().retainAll(["u", "i", "iz", "z", "k"]) // iz is left out when it is the same as z
         events << groovy.json.JsonOutput.toJson(e)
     }
     return [name: name, events: events]
@@ -7285,7 +7285,23 @@ def historySpec(String kind) {
     return null
 }
 
+// The state before the first change in rows. The hub deletes old events, so it can be unknown.
+def historyBefore(dev, spec, List rows) {
+    def changes = rows.findAll { it.name == spec.state }
+    if (!changes) return null
+    try {
+        // Newest first, so one more than was read already is the one before.
+        def older = asDeviceList(dev.events([max: changes.size() + 1, name: spec.state])).findAll {
+            it?.name?.toString() == spec.state && it.date != null && it.date.time < changes[0].at
+        }
+        return older ? older.max { it.date.time }.value?.toString() : null
+    } catch (e) {
+        return null
+    }
+}
+
 // events: [time, attribute, value, text], and temps: [time, degrees], oldest first.
+// before: the state it was in before the first of them, or null when the hub no longer knows.
 // from: where the history starts. It is later than yesterday when there was too much to read.
 def historyGet() {
     if (!guardDashboardAccess()) return renderAuthRequired()
@@ -7334,11 +7350,15 @@ def historyGet() {
             lastTemp = null
         } else if (spec.attrs.contains(row.name)) {
             def text = kind == "lock" ? row.ev.descriptionText?.toString() : null
+            // A lock's own name can hold words that read like a person, as in "Door by Garage".
+            def own = (row.ev.displayName ?: dev.displayName)?.toString()
+            if (text && own && text.startsWith(own)) text = text.substring(own.length()).trim()
             if (text && text.length() > 160) text = text.substring(0, 160)
             events << "[" + row.at + "," + jsonStr(row.name) + "," + jsonStr(row.ev.value) + (text ? "," + jsonStr(text) : "") + "]"
         }
     }
     if (lastTemp) temps << lastTemp
+    def before = historyBefore(dev, spec, rows)
     def out = new StringBuilder()
     out << '{"ok":true,"now":' << started << ',"tz":' << jsonStr(hubTimeZoneId())
     out << ',"yesterday":' << yesterday << ',"today":' << today << ',"tomorrow":' << tomorrow << ',"from":' << from
@@ -7346,7 +7366,7 @@ def historyGet() {
     def sun = null
     try { sun = getSunriseAndSunset([:]) } catch (e) { sun = null }
     out << ',"rise":' << (sun?.sunrise?.time ?: "null") << ',"set":' << (sun?.sunset?.time ?: "null")
-    out << ',"state":' << jsonStr(spec.state) << ',"current":' << jsonStr(safeCurrent(dev, spec.state))
+    out << ',"state":' << jsonStr(spec.state) << ',"current":' << jsonStr(safeCurrent(dev, spec.state)) << ',"before":' << (before == null ? "null" : jsonStr(before))
     out << ',"events":[' << events.join(",") << '],"temps":[' << temps.join(",") << ']'
     out << ',"took":' << (now() - started) << '}'
     return renderJsonNoStore(withAuthJson(out.toString()), 200)
@@ -7442,13 +7462,19 @@ def announcePart() {
     }
     def kept = ANNOUNCE_PARTS.get(mine + id)
     if (kept == null) {
-        // Two tablets can send at once. More than that is not from a tablet.
-        if (ANNOUNCE_PARTS.keySet().count { it.startsWith(mine) } >= 4) return renderAnnouncePart('{"ok":false,"error":"too many recordings at once"}', 429)
-        kept = [at: started, of: of, parts: new java.util.concurrent.ConcurrentHashMap()]
+        // At most four are kept. One that was stopped halfway makes room, one that is still arriving does not.
+        def others = ANNOUNCE_PARTS.findAll { it.key.startsWith(mine) }
+        if (others.size() >= 4) {
+            def idle = others.min { it.value.last }
+            if (started - idle.value.last < 10000L) return renderAnnouncePart('{"ok":false,"error":"too many recordings at once"}', 429)
+            ANNOUNCE_PARTS.remove(idle.key)
+        }
+        kept = [at: started, last: started, of: of, parts: new java.util.concurrent.ConcurrentHashMap()]
         ANNOUNCE_PARTS.put(mine + id, kept)
     }
     if (kept.of != of) return renderAnnouncePart('{"ok":false,"error":"invalid piece"}', 400)
     kept.parts.put(part, data)
+    kept.last = started
     return renderAnnouncePart(withAuthJson('{"ok":true,"got":' + kept.parts.size() + "}"), 200)
 }
 
@@ -7566,7 +7592,7 @@ def announceStatus() {
 
 def announceStop() {
     if (!guardDashboardAccess()) return renderAuthRequired()
-    getChildApps()?.find { it.name == "mDash Tablet Speakers" }?.halt()
+    getChildApps()?.find { it.name == "mDash Tablet Speakers" }?.halt(announceBody()?.job?.toString())
     return renderJsonNoStore(withAuthJson('{"ok":true}'), 200)
 }
 

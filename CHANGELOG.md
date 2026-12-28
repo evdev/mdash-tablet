@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+- **Google Calendar:** One date of a repeating event that you declined stays out, also when the event was made in another time zone than your hub's. It could still show.
+- **What happened today:** When the hub no longer has a device's older events, the history says so. It could show a door as open all day.
+- **What happened today:** A lock with a name like "Door by Garage" no longer shows part of its name as who unlocked it.
+- **Announcements:** Stop works for the message that a tablet sent, also after another tablet sent one to other speakers. It stops only that message.
+- **Announcements:** Messages stopped while they were being sent no longer keep the next one from being accepted.
+
 ## 0.7.0
 
 - **Add a widget:** The menu of Favorites opens a list of every widget, with what each one does: Google Calendar, Announce, Time, Notifications, web pages and HTML tiles. One that needs something in the Hubitat app first says where to find it.
