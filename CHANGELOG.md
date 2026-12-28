@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- **Announcements:** Hold a button, talk, and your own voice plays on the speakers you check, or on all of them. For Chromecast, Google Home, AirPlay, HomePod, Sonos and other speakers that can play a file. Choose the speakers in the Hubitat app under **Announcements**, and the card appears in Favorites.
+- Slide up to keep recording without holding. Then tap to pause and continue, listen first, delete, or send. Slide left to cancel. A message can be up to a minute long.
+- All checked speakers are started together, at a volume of their own, and go back to their volume afterwards.
+- Record from the cloud link, because browsers block the microphone on the local one. The recording goes straight to the hub over your own network when the browser allows it, and through Hubitat's cloud when it does not.
+- A second small app, **mDash Tablet Speakers**, comes with the package and plays the messages. There is nothing to set up in it.
+
 ## 0.5.0
 
 - **What happened today:** Tap a door, garage door, lock or thermostat to see when it opened, unlocked, heated or cooled today and yesterday, for how long, and who unlocked it when the lock reports that. Thermostats show the temperature inside, how long they ran in each hour, and the temperature outside. On a small lock or thermostat card, hold it instead. A thermostat's controls have a button for it too.

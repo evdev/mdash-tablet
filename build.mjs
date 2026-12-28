@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Build outputs:
 //   dist/mDashTablet.groovy      — paste into Apps Code (manual / HPM)
+//   dist/mDashTabletSpeakers.groovy — the same; plays announcements
 //   dist/upload/mdt-*            — upload to File Manager (manual / HPM)
 //   dist/mDashTablet.bundle.zip  — Hubitat Bundles → Import ZIP
 //   hubitat/packageManifest.json          — HPM manifest (apps + files)
@@ -30,11 +31,12 @@ const HUB_MAX_BLOB = 120 * 1024;
 // post2 split). Keep cloud-critical chunks (boot mdt-app.js, post2/init, deferred
 // post3) under 118 KB so the cloud URL loads.
 const CLOUD_SAFE_JS_BLOB = 118 * 1024;
-const CLOUD_CRITICAL_JS = new Set(["mdt-app.js", "mdt-app-post2.js", "mdt-app-post3.js", "mdt-tablet.js"]);
+const CLOUD_CRITICAL_JS = new Set(["mdt-app.js", "mdt-app-post2.js", "mdt-app-post3.js", "mdt-tablet.js", "mdt-announce.js", "mdt-mp3-1.js", "mdt-mp3-2.js"]);
 
 // Must match definition(namespace:, name:) in the Groovy template
 const NS = "mDash";
 const APP_FILE = `${NS}.mDashTablet.groovy`;
+const SPEAKERS_APP_FILE = "mDashTabletSpeakers.groovy";
 const BUNDLE_NAME = "mDashTablet";
 const APP_DISPLAY_NAME = "mDash Tablet";
 
@@ -63,6 +65,7 @@ const PACKAGE_MANIFEST_URL =
 
 // Stable UUIDs for HPM update tracking (do not regenerate per build)
 const HPM_APP_ID = "2b7b1c9e-4f0d-4c86-8f5a-90c3d7e1a4b6";
+const HPM_SPEAKERS_APP_ID = "2b7b1c9e-4f0d-4c86-8f5a-90c3d7e1a4b7";
 // The same driver the phone package installs, so both dashboards can use one copy.
 const HPM_DRIVER_ID = "e2f3a4b5-c6d7-8901-ef23-456789012bcd";
 const DRIVER_FILE = "mDashNotifications.groovy";
@@ -87,6 +90,9 @@ const FILE_MANAGER_ASSETS = [
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0d", name: "mdt-icon-192.b64" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0e", name: "mdt-icon-512.b64" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0f", name: "mdt-history.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d10", name: "mdt-announce.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d11", name: "mdt-mp3-1.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d12", name: "mdt-mp3-2.js" },
 ];
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -500,7 +506,7 @@ function assertPostCallTargets(chunks) {
     if (!new RegExp(`function ${name.replace(/\$/g, "\\$")}\\(`).test(all)) missing.add(name);
   }
   // The tablet scripts reach the dashboard through M.
-  for (const m of (tabletSrc + historySrc).matchAll(/\bM\??\.([\w$]+)/g)) {
+  for (const m of (tabletSrc + historySrc + announceSrc).matchAll(/\bM\??\.([\w$]+)/g)) {
     if (!new RegExp(`(?:function|let|const) ${m[1].replace(/\$/g, "\\$")}\\b`).test(chunks.join("\n"))) missing.add(m[1]);
   }
   if (missing.size) throw new Error(`Names that no script defines: ${[...missing].sort().join(", ")}`);
@@ -633,7 +639,10 @@ const tabletSrc = ["calendar-core.js", "cards.js", "tablet.js", "calendar.js", "
 // Loaded at the first tap that opens a history. It brings its own styles, so that nothing of it is in the page before.
 const historySrc = readFileSync(join(root, "src", "history.js"), "utf8")
   .replace('"__HISTORY_CSS__"', () => JSON.stringify(minifyCss("history.css", readFileSync(join(root, "src", "history.css"), "utf8")).trim()));
-assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out, historySrc]);
+// Loaded when its card is first shown, which is only with a speaker chosen in the Hubitat app.
+const announceSrc = readFileSync(join(root, "src", "announce.js"), "utf8")
+  .replace('"__ANNOUNCE_CSS__"', () => JSON.stringify(minifyCss("announce.css", readFileSync(join(root, "src", "announce.css"), "utf8")).trim()));
+assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out, historySrc, announceSrc]);
 
 const jsOutputs = [
   ["mdt-app.js", minifyJs("mdt-app.js", part1Merged)],
@@ -643,6 +652,7 @@ const jsOutputs = [
   ["mdt-app-post3.js", minifyJs("mdt-app-post3.js", part4Out)],
   ["mdt-tablet.js", minifyJs("mdt-tablet.js", tabletSrc)],
   ["mdt-history.js", minifyJs("mdt-history.js", historySrc)],
+  ["mdt-announce.js", minifyJs("mdt-announce.js", announceSrc)],
 ];
 
 for (const [name, content] of jsOutputs) {
@@ -655,6 +665,11 @@ for (const [name, content] of jsOutputs) {
 for (const [name] of jsOutputs) {
   assertJsSyntax(name, join(upload, name));
 }
+// The MP3 encoder is over the limit for one file. announce.js puts the halves together again.
+const encoder = `/* lamejs 1.2.7, a port of LAME (https://lame.sourceforge.net), LGPL-3.0. Source and license: ${GITHUB_URL}/tree/main/vendor/lamejs */\n${readFileSync(join(root, "vendor", "lamejs", "lamejs.iife.js"), "utf8")}`;
+if (/[^\x00-\x7f]/.test(encoder)) throw new Error("The MP3 encoder must be plain ASCII: the hub reads it as text");
+writeFileSync(join(upload, "mdt-mp3-1.js"), encoder.slice(0, Math.ceil(encoder.length / 2)));
+writeFileSync(join(upload, "mdt-mp3-2.js"), encoder.slice(Math.ceil(encoder.length / 2)));
 assertUnderHubLimit("mdt-sw.js", readFileSync(join(upload, "mdt-sw.js"), "utf8"));
 assertUploadBlobLimits();
 
@@ -695,6 +710,8 @@ if (!groovy.includes(',"id":"/mDashTablet"')) {
   throw new Error("Generated Groovy manifest is missing stable PWA id");
 }
 writeFileSync(join(dist, "mDashTablet.groovy"), groovy);
+const speakersGroovy = substituteGroovyTemplate(readFileSync(join(root, "app", `${SPEAKERS_APP_FILE}.template`), "utf8"));
+writeFileSync(join(dist, SPEAKERS_APP_FILE), speakersGroovy);
 
 const driverSrc = join(root, "drivers", DRIVER_FILE);
 const driverOutDir = join(dist, "drivers");
@@ -703,12 +720,13 @@ const driverGroovy = substituteDriverSource(readFileSync(driverSrc, "utf8"));
 writeFileSync(join(driverOutDir, DRIVER_FILE), driverGroovy);
 
 // Hubitat bundle manifest (install.txt / update.txt format)
-const manifest = `${NS}\n${BUNDLE_NAME}\napp ${APP_FILE}\ndriver ${NS}.${DRIVER_FILE}\n`;
+const manifest = `${NS}\n${BUNDLE_NAME}\napp ${APP_FILE}\napp ${NS}.${SPEAKERS_APP_FILE}\ndriver ${NS}.${DRIVER_FILE}\n`;
 
 rmSync(staging, { recursive: true, force: true });
 mkdirSync(join(staging, "file-manager"), { recursive: true });
 
 writeFileSync(join(staging, APP_FILE), groovy);
+writeFileSync(join(staging, `${NS}.${SPEAKERS_APP_FILE}`), speakersGroovy);
 writeFileSync(join(staging, `${NS}.${DRIVER_FILE}`), driverGroovy);
 writeFileSync(join(staging, "install.txt"), manifest);
 writeFileSync(join(staging, "update.txt"), manifest);
@@ -776,6 +794,15 @@ const hpmManifest = {
       oauth: true,
       primary: true,
     },
+    {
+      id: HPM_SPEAKERS_APP_ID,
+      name: `${APP_DISPLAY_NAME} Speakers`,
+      namespace: NS,
+      location: `${HPM_BASE_URL}/${SPEAKERS_APP_FILE}`,
+      required: true,
+      oauth: false,
+      primary: false,
+    },
   ],
   drivers: [
     {
@@ -833,7 +860,7 @@ for (const { name } of FILE_MANAGER_ASSETS) {
   const limitNote = CLOUD_CRITICAL_JS.has(name) ? "vs 118 KB cloud" : "vs 120 KB";
   console.log(`  dist/upload/${name.padEnd(24)} ${kb(path).padStart(6)} KB  (${blobHeadroom(path, name)} KB headroom ${limitNote})`);
 }
-console.log(`  hubitat/packageManifest.json            (HPM: app + oauth + driver + ${FILE_MANAGER_ASSETS.length} files)`);
+console.log(`  hubitat/packageManifest.json            (HPM: 2 apps + oauth + driver + ${FILE_MANAGER_ASSETS.length} files)`);
 console.log(`  hubitat/repository.json                 (HPM repository listing)`);
 console.log(`  dist/packageManifest.json               (copy of HPM manifest)`);
 console.log(`  dist/drivers/${DRIVER_FILE}             (${DRIVER_DISPLAY_NAME} driver, dist copy)`);

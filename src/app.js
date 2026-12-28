@@ -291,12 +291,15 @@
     const n = Number(raw);
     return HTML_ZOOM_PRESETS.includes(n) ? n : 100;
   }
+  // In the layout the hub sends when a speaker is chosen for announcements.
+  const ANNOUNCE_KEY = "a:announce";
   function favoriteEntryKey(entry) {
     if (!entry) return "";
     if (entry.type === "embed") return embedFavoriteKey(entry.card?.id);
     if (entry.type === "time") return timeFavoriteKey(entry.card?.id);
     if (entry.type === "notifications") return notificationFavoriteKey(entry.card?.id);
     if (entry.type === "html") return htmlFavoriteKey(entry.tile?.id);
+    if (entry.type === "announce") return ANNOUNCE_KEY;
     if (entry.dev?.i == null) return "";
     return deviceFavoriteKey(entry.dev.i);
   }
@@ -312,7 +315,7 @@
     for (const raw of layout || []) {
       const s = String(raw || "").trim();
       let key = null;
-      if (s.startsWith("d:") && /^\d+$/.test(s.slice(2))) key = s;
+      if (s === ANNOUNCE_KEY || (s.startsWith("d:") && /^\d+$/.test(s.slice(2)))) key = s;
       else if (s.startsWith("e:")) {
         let rest = s.slice(2);
         if (rest.startsWith("e_")) rest = rest.slice(2);
@@ -7680,6 +7683,9 @@
         if (!tile) continue;
         seen.add(key);
         out.push({ type: "html", tile });
+      } else if (key === ANNOUNCE_KEY) {
+        seen.add(key);
+        out.push({ type: "announce" });
       }
     }
     for (const [id, entry] of deviceById) {
@@ -10295,6 +10301,7 @@
     if (entry?.type === "html") return HTML_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "time") return TIME_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "notifications") return NOTIFICATION_FAVORITE_SIZE_PROFILE;
+    if (entry?.type === "announce") return { default: "full", allowed: ["full"] };
     // Locks keep square/full/tall plus compact toggle tiles (legacy wide/standard → square).
     if (entry?.type === "lock") return { default: "square", allowed: ["compact", "square", "full", "tall"] };
     // Thermostats keep square/full/tall plus compact readout tiles.
@@ -11606,7 +11613,7 @@
     if (entry?.type === "embed" || entry?.type === "time" || entry?.type === "notifications") {
       return coerceFavoriteSize(entry, entry.card?.size);
     }
-    const saved = favoriteSizes[entry.dev.i];
+    const saved = favoriteSizes[entry.dev?.i];
     if (saved) return coerceFavoriteSize(entry, saved);
     return profile.default;
   }
@@ -11641,6 +11648,7 @@
     else if (entry.type === "html") tile = postCall("makeHtmlFavoriteCard", entry.tile);
     else if (entry.type === "time") tile = makeTimeFavoriteCard(entry.card);
     else if (entry.type === "notifications") tile = makeNotificationsFavoriteCard(entry.card);
+    else if (entry.type === "announce") tile = postCall("makeAnnounceCard");
     else if (entry.type === "light") tile = makeTile(entry.dev, "favorites");
     else if (entry.type === "outlet") tile = makeOutletTile(entry.dev, "favorites");
     else if (entry.type === "thermostat") tile = makeQuickTstatCard(entry.dev, "favorites");
@@ -11986,6 +11994,7 @@
         : entry.type === "html" ? (entry.tile.title || entry.tile.attribute || "HTML")
         : entry.type === "time" ? (TIME_STYLE_LABELS[entry.card.style] || "Time")
         : entry.type === "notifications" ? "Notifications"
+        : entry.type === "announce" ? "Announce"
         : (entry.dev?.n || "")
     ).toLowerCase();
     wrap.classList.toggle("fav-reorder-full", isFullFavoriteSize(size));

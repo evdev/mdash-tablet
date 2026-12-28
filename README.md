@@ -38,7 +38,7 @@ The package is not in Hubitat Package Manager's search yet.
 HPM reads the files from this repository, so the repository has to be public.
 
 **By hand:** run `node build.mjs`. Paste `dist/mDashTablet.groovy` under **Apps Code** and
-enable **OAuth**, paste `drivers/mDashNotifications.groovy` under **Drivers Code** if you do
+enable **OAuth**, paste `dist/mDashTabletSpeakers.groovy` there too, paste `drivers/mDashNotifications.groovy` under **Drivers Code** if you do
 not have it from mDash, and upload the `mdt-*` files that the app page lists from
 `dist/upload/` to **Settings → File Manager**.
 
@@ -109,6 +109,25 @@ card a tap already does something, so hold it for half a second instead.
 - Locks show who unlocked them when their driver reports it. Anyone who can open the dashboard can see this.
 - The window is a file of its own, `mdt-history.js`, that a tablet loads at the first tap.
 
+## Announcements
+
+Record a message on the tablet and play your own voice on the speakers of the house.
+
+1. In the mDash Tablet app on the hub, open **Announcements** and choose the speakers. The card appears at the top of Favorites. Move it like any favorite.
+2. Open the dashboard from its **Cloud** link. Browsers give a page on a plain `http` address no microphone.
+3. Check the speakers, or **All**. Hold the button, talk, and let go to send. Slide left to cancel.
+4. Slide up to lock, and it keeps recording without your finger. Then tap to pause or continue, listen before sending, delete, or send.
+
+- **Speakers:** any that can play a file from an address: Chromecast, Google Home, AirPlay, HomePod, Sonos. Amazon Echo devices only speak text.
+- **AirPlay and HomePod:** in the Apple Home app, set **Home Settings → Speakers & TV** to **Anyone on the same network**. Hubitat added playing a file on AirPlay in 2.4.2, and it has not been tried here on a real AirPlay speaker.
+- **Several speakers** are started together, but each fetches the message itself, so they can be slightly apart. Hubitat has no groups of AirPlay speakers. For exact sync, make a speaker group in the Google Home app and choose that.
+- **How it gets to the hub:** straight over your own network when the browser allows it. Chrome 142 and later asks once to connect to devices on the local network. Otherwise it goes through Hubitat's cloud, in pieces.
+- **Volume:** the slider is for announcements only. A speaker goes back to its own volume afterwards, unless someone changed it meanwhile.
+- **"Sent", not "heard":** the hub knows that a speaker took the message, not that it was heard. "Didn't play" means that the speaker reported a problem.
+- **If the first word is cut off,** raise **Silence before the message** in the app.
+- **Where it is kept:** the recording is in File Manager for about ten minutes, under a random name, and is then removed. With **Hub Login Security** on, speakers get it from mDash Tablet instead, with an address that contains the dashboard's access token.
+- The card is a file of its own, `mdt-announce.js`, that only loads when a speaker is chosen. The MP3 encoder loads at the first press.
+
 ## Arranging a room
 
 Open a room, then its **⋮** menu, then **Reorder/Resize**. Hold a card and drag it anywhere in
@@ -157,9 +176,10 @@ browser. Browsers do not let a page on a local `http` address do it.
 
 ```
 npm install
-npm run preview        # http://localhost:4321 with sample devices
+npm run preview        # http://localhost:4321 with sample devices (PREVIEW_ANNOUNCE=1 adds the announcement card)
 npm run build          # writes dist/ and hubitat/packageManifest.json
 npm run verify:calendar  # after a build: repeats, time zones and the calendar on screen (needs Playwright)
+npm run verify:announce  # after a build: recording with a made-up microphone, and both ways to the hub (needs Playwright)
 npm run verify:history  # after a build: which taps open a history and what it says (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)
 ```
@@ -167,11 +187,14 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | Path | What it is |
 | ---- | ---------- |
 | `app/mDashTablet.groovy.template` | The hub app: settings, device data, commands, scheduler, settings copy |
+| `app/mDashTabletSpeakers.groovy.template` | Plays an announcement: one job for each speaker, so that they start together and the dashboard stays free |
 | `src/app-pre.js`, `src/app.js` | Views and device controls, shared history with mDash. Split into files at the `__MLD_SPLIT*` markers |
 | `src/tablet.js`, `src/tablet.css` | Panes, side menu, room view and house drawer |
 | `src/cards.js` | The cards of a room: sizes, order, moving and resizing |
 | `src/calendar-core.js`, `src/calendar.js` | Google Calendar: repeats and time zones, and its views |
 | `src/history.js`, `src/history.css` | What a device did today. Built into `mdt-history.js`, which loads at the first tap |
+| `src/announce.js`, `src/announce.css` | The announcement card and its recorder. Built into `mdt-announce.js` |
+| `vendor/lamejs/` | The MP3 encoder (LGPL-3.0) |
 | `src/saver.js`, `src/saver-editor.js` | Screensaver, and its designer |
 | `preview/` | Preview server and the `verify:*` checks |
 
@@ -180,4 +203,4 @@ It needs Groovy 2.4, which is what the hub uses.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [changelog](CHANGELOG.md).
+Apache License 2.0. The MP3 encoder in `vendor/lamejs` is LGPL-3.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [changelog](CHANGELOG.md).

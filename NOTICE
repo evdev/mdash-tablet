@@ -8,3 +8,8 @@ Based on Modern Dashboard for Hubitat Elevation:
 https://github.com/evdev/hubitat-modern-dashboard
 
 Source: https://github.com/evdev/mdash-tablet
+
+Announcements are encoded with lamejs, a JavaScript port of LAME
+(https://lame.sourceforge.net), under the GNU Lesser General Public License 3.0.
+It is in the files mdt-mp3-1.js and mdt-mp3-2.js, unchanged except for being cut
+in two. License and source: vendor/lamejs

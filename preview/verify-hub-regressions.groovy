@@ -62,7 +62,12 @@ class RegHub {
     static Map rendered = null
     static Map sun = null
     static RegLocation location = new RegLocation()
+    static Map files = [:]
+    static List children = []
+    static boolean childCode = true
+    static Closure makeChild = null
     static void reset() {
+        files = [:]; children = []; childCode = true
         state = [:]; settings = [:]; jobs = []; web = null; requests = []; asked = []; body = null; rendered = null; params = [:]
         location = new RegLocation()
     }
@@ -85,7 +90,19 @@ abstract class RegScript extends Script {
     def runEvery5Minutes(Object... a) {}
     def runOnce(Object when, Object handler, Object opts = null) { RegHub.jobs << [at: when.time, handler: handler] }
     def runIn(Object... a) {}
-    def runInMillis(Object... a) {}
+    def runInMillis(Object... a) { RegHub.jobs << [at: RegHub.clock + (a[0] as long), handler: a[1], data: a.size() > 2 ? a[2].data : null] }
+    def getChildApps() { RegHub.children }
+    def addChildApp(String namespace, String name, String label) {
+        if (!RegHub.childCode) throw new Exception("app type not found")
+        def child = RegHub.children.find { it.name == name } ?: RegHub.makeChild(name)
+        RegHub.children << child
+        child
+    }
+    def uploadHubFile(String name, byte[] bytes) { RegHub.files[name] = bytes }
+    byte[] downloadHubFile(String name) { RegHub.files[name] }
+    def getFullLocalApiServerUrl() { "http://192.168.0.2/apps/api/1" }
+    def deleteHubFile(String name) { RegHub.files.remove(name) }
+    def pauseExecution(long ms) {}
     def unschedule(Object... a) { RegHub.jobs = [] }
     def subscribe(Object... a) {}
     def unsubscribe(Object... a) {}
@@ -502,6 +519,142 @@ RegHub.settings.dashboardPasswordEnabled = true
 RegHub.settings.dashboardPassword = "secret"
 historyOf(kind: "lock", id: "7")
 check(!reply().events && RegHub.rendered.status != 200, "with a dashboard password, nothing is given without it")
+
+// --- Announcements: a recording arrives in pieces, plays on every chosen speaker at once, and is removed ---
+class RegSpeaker extends RegDevice {
+    String typeName
+    List commands = ["playTrack", "playTrackAndRestore", "setVolume", "stop"]
+    boolean broken = false
+    long busy = 0L
+    boolean hasCommand(String c) { c in commands }
+    def currentValue(String a, boolean skipCache = false) { attrs[a] }
+    def setVolume(v) { calls << "volume " + v; attrs.volume = v }
+    def playTrack(url) { if (broken) throw new Exception("no answer"); calls << "play " + url; RegHub.clock += busy }
+    def playTrackAndRestore(url, v = null) { calls << "restore " + url + " " + v }
+    def stop() { calls << "stop" }
+}
+startMain("2026-12-28 09:00")
+def speakersClass = null
+RegHub.makeChild = { String name ->
+    if (speakersClass == null) speakersClass = load("app/mDashTabletSpeakers.groovy.template").class
+    def child = speakersClass.newInstance()
+    [name: name, play: child.&play, progress: child.&progress, halt: child.&halt, self: child]
+}
+// load() clears the stubs, so the class is made before the case is set up.
+RegHub.makeChild("x")
+startMain("2026-12-28 09:00")
+def speakerJobs = { long upTo = 0L ->
+    // Every job that is due, in the app of its own. Those of the dashboard app stay on the list.
+    int ran = 0
+    while (true) {
+        def due = RegHub.jobs.findAll { it.data?.id != null && it.at <= RegHub.clock + upTo }.sort { it.at }
+        if (!due) return ran
+        RegHub.jobs.remove(due[0])
+        if (due[0].at > RegHub.clock) { upTo -= due[0].at - RegHub.clock; RegHub.clock = due[0].at }
+        RegHub.children[0].self."${due[0].handler}"(due[0].data)
+        ran++
+    }
+}
+def cast = new RegSpeaker(id: 21, displayName: "Kitchen Display", typeName: "Chromecast Audio", attrs: [volume: 20, healthStatus: "online"])
+def pod = new RegSpeaker(id: 22, displayName: "Bedroom HomePod", typeName: "AirPlay Compatible Player", attrs: [volume: 30], busy: 9000L)
+def sonos = new RegSpeaker(id: 23, displayName: "Den", typeName: "Sonos Player", attrs: [volume: 25])
+def echo = new RegSpeaker(id: 24, displayName: "Echo", typeName: "Echo Speaks Device")
+def onlySpeaks = new RegSpeaker(id: 25, displayName: "Tone", typeName: "Siren", commands: ["speak"])
+def get = { String action, Map q = [:] -> RegHub.params = q; RegHub.body = null; RegHub.rendered = null; main."${action}"(); reply() }
+def post = { String action, Map body -> RegHub.params = [:]; RegHub.body = body; RegHub.rendered = null; main."${action}"(); reply() }
+check(main.reconcileFavoritesLayout([5], [], [], false, [], []) == ["d:5"] && !main.announceOn(), "without a speaker there is no announcement card")
+RegHub.settings.announceSpeakers = [cast, pod, echo, onlySpeaks]
+RegHub.settings.announcePlayers = [sonos, cast]
+check(main.reconcileFavoritesLayout([5], [], ["d:5"], false, [], []) == ["a:announce", "d:5"], "it starts at the top of Favorites")
+check(main.reconcileFavoritesLayout([5], [], ["d:5", "a:announce"], false, [], []) == ["d:5", "a:announce"], "and stays where it was moved to")
+def list = get("announceGet")
+check(list.ready && list.lead == 1 && list.speakers*.name == ["Kitchen Display", "Bedroom HomePod", "Den"] && list.speakers*.kind == ["Chromecast", "AirPlay", "Sonos"], "only speakers that can play a file are listed, once")
+cast.attrs.healthStatus = "offline"
+check(get("announceGet").speakers[0].offline == true, "a speaker the hub cannot reach says so")
+byte[] song = new byte[32000]
+song[0] = (byte) 0xFF; song[1] = (byte) 0xF3; song[31999] = (byte) 0x9C
+String song64 = song.encodeBase64().toString()
+def up = "0123456789abcdef"
+def pieces = [song64.substring(0, 20000), song64.substring(20000)]
+RegHub.web = { m, verb -> [status: 200] }
+post("announcePart", [id: up, part: 1, of: 2, data: pieces[1]])
+check(RegHub.rendered.status == 200 && RegHub.rendered.headers["Access-Control-Allow-Origin"] == "https://cloud.hubitat.com", "a piece can come from the page of the cloud link")
+post("announcePlay", [id: up, speakers: ["21"], volume: 55])
+check(RegHub.rendered.status == 409 && !RegHub.files, "nothing plays while a piece is missing")
+post("announcePart", [id: up, part: 0, of: 2, data: pieces[0]])
+post("announcePart", [id: up, part: 0, of: 2, data: pieces[0]])
+check(reply().got == 2, "a piece that arrives twice counts once")
+for (bad in [[id: "../x", part: 0, of: 1, data: "aaaa"], [id: up + "00", part: 0, of: 99, data: "aaaa"], [id: up + "00", part: 0, of: 1, data: "<x>"], [id: up + "00", part: 3, of: 1, data: "aaaa"]]) {
+    post("announcePart", bad)
+    check(RegHub.rendered.status == 400, "refused: " + bad.toString().take(60))
+}
+long began = RegHub.clock
+def played = post("announcePlay", [id: up, speakers: ["21", "22", "23", "99"], volume: 55])
+def name = RegHub.files.keySet()[0]
+check(played.ok && played.ms == 8000 && RegHub.files.size() == 1 && Arrays.equals(RegHub.files[name] as byte[], song), "the recording is saved exactly as it was sent")
+check(name ==~ /mdt-announce-[0-9a-f-]+\.mp3/ && !cast.calls, "the answer comes before any speaker is used")
+def plays = RegHub.jobs.findAll { it.handler == "playOn" }
+check(plays*.data*.id.toSet() == ["21", "22", "23"].toSet() && plays*.at.toSet().size() == 1, "every speaker has its own job, all at the same moment")
+speakerJobs(1L)
+def url = "http://192.168.0.2/local/" + name
+check(cast.calls == ["volume 55", "play " + url] && pod.calls == ["volume 55", "play " + url], "the volume is set and the recording plays")
+check(sonos.calls == ["restore " + url + " 55"], "Sonos goes back to its music and volume by itself")
+RegHub.clock = began + 2000
+def now1 = get("announceStatus", [job: played.job])
+check(now1.speakers["21"].state == "playing" && now1.speakers["21"].left > 4000, "the tablet is told that it plays")
+speakerJobs(60000L)
+check(cast.attrs.volume == 20 && pod.attrs.volume == 30 && cast.calls.size() == 3, "afterwards the volume goes back")
+check(get("announceStatus", [job: played.job]).speakers["22"].state == "done" && get("announceStatus", [job: "other"]).gone, "and the message is over")
+RegHub.clock += 700000L
+main.announceCleanupJob()
+check(!RegHub.files && !RegHub.state.announceFiles, "the recording is removed from the hub")
+
+def announce = { List onto, volume ->
+    post("announcePart", [id: up, part: 0, of: 1, data: song64])
+    post("announcePlay", [id: up, speakers: onto, volume: volume])
+}
+[cast, pod, sonos].each { it.calls.clear() }
+pod.broken = true
+played = announce(["21", "22"], 60)
+speakerJobs(1L)
+now1 = get("announceStatus", [job: played.job])
+check(now1.speakers["22"].state == "failed" && now1.speakers["21"].state == "playing", "one speaker failing does not stop the others")
+cast.attrs.volume = 42
+speakerJobs(60000L)
+check(cast.attrs.volume == 42 && pod.attrs.volume == 30, "a volume changed by hand meanwhile is left alone")
+cast.attrs.volume = 20; cast.calls.clear()
+played = announce(["21"], 60)
+speakerJobs(1L)
+RegHub.clock += 1000
+def again = announce(["21"], 70)
+speakerJobs(1L)
+check(cast.attrs.volume == 70, "a second announcement takes over")
+get("announceStop")
+check(!cast.calls.contains("stop"), "stopping does not wait for the speaker")
+speakerJobs(60000L)
+check(cast.calls.contains("stop") && cast.attrs.volume == 20 && get("announceStatus", [job: again.job]).speakers["21"].state == "stopped", "stop ends it, and the first volume comes back")
+RegHub.web = { m, verb -> [status: 401] }
+cast.calls.clear()
+announce(["21"], 60)
+speakerJobs(1L)
+def fromApp = cast.calls.find { it.startsWith("play ") }
+check(fromApp.startsWith("play http://192.168.0.2/apps/api/1/announce/message.mp3?access_token="), "with Hub Login Security the speaker gets it from the app")
+RegHub.settings.dashboardPasswordEnabled = true
+RegHub.settings.dashboardPassword = "secret"
+RegHub.params = [file: fromApp.split("file=")[1]]
+main.announceMessage()
+check(RegHub.rendered.status == 200 && RegHub.rendered.contentType == "audio/mpeg" && Arrays.equals(RegHub.rendered.data.getBytes("ISO-8859-1"), song), "without a password, and unchanged")
+RegHub.params = [file: "mdt-index.html"]
+main.announceMessage()
+check(RegHub.rendered.status == 404, "but no other file")
+RegHub.settings.dashboardPasswordEnabled = false
+RegHub.web = { m, verb -> [status: 404] }
+RegHub.children = []; RegHub.childCode = false
+announce(["21"], 60)
+check(RegHub.rendered.status == 503 && RegHub.state.announceError && !get("announceGet").ready, "without the second app it says what to do")
+RegHub.settings.dashboardPasswordEnabled = true
+RegHub.settings.dashboardPassword = "secret"
+["announceGet", "announcePart", "announcePlay", "announceStatus", "announceStop"].each { act -> get(act); check(RegHub.rendered.status == 401, act + " asks for the dashboard password") }
 
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"

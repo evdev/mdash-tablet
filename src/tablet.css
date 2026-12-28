@@ -896,3 +896,7 @@ html.saver-on #app { visibility: hidden; }
 .tstat-history { margin-left: auto; }
 .tstat-history[hidden] { display: none; }
 .tstat-history svg { width: 18px; height: 18px; }
+
+/* The announcement card, before its own file (announce.css) is there. */
+.ann-wrap { container-type: inline-size; min-height: 330px; }
+.ann-wrap:not(:has(.ann)) { display: grid; place-items: center; padding: 16px; text-align: center; color: var(--text-dim); border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--panel-2); }
