@@ -327,6 +327,8 @@
     applyLayout({ restoring: true });
     restored = true;
     APP.classList.add("is-ready");
+    // Holding a control to change it for a while. Nothing waits for it.
+    setTimeout(() => loadLate("now", () => M.drawNow).catch((e) => console.error("mDash Tablet:", e.message)), 300);
     M.refreshOpenViews();
     M.applySearch();
   }
@@ -379,6 +381,40 @@
     SWAP_BTN.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); swapPanes(); }
     });
+  }
+
+  // ---------- the menu ----------
+  // It opens on a short page. Sounds and the connection have pages of their own, and their
+  // rows say how things are set now.
+  const MAIN_MENU = byId("topbar-overflow-menu");
+
+  function paintMainMenu() {
+    const saver = M.saverKit?.config();
+    const on = (id) => (byId(id).checked ? "on" : "off");
+    byId("menu-saver-sub").textContent = !saver ? "" : !saver.on ? "Off" : "Starts after " + saver.after + (saver.after === 1 ? " minute" : " minutes");
+    byId("menu-sound-sub").textContent = "Sounds " + on("menu-notif-sound") + ", vibration " + on("menu-haptics");
+    const cloud = M.isCloudOrigin();
+    byId("menu-link-sub").textContent = cloud ? "Cloud link" : "Local link";
+    byId("menu-link-note").textContent = cloud
+      ? "You are on the cloud link. It works anywhere. The local link is faster at home."
+      : "You are on the local link. It is fast, and works only on your home network.";
+  }
+
+  function showMenuPage(name) {
+    // A page keeps the height of the first one, so that the back button stays in reach.
+    MAIN_MENU.style.minHeight = name === "home" ? "" : MAIN_MENU.offsetHeight + "px";
+    for (const p of MAIN_MENU.querySelectorAll(".mm-page")) p.hidden = p.dataset.page !== name;
+    MAIN_MENU.scrollTop = 0;
+    paintMainMenu();
+  }
+
+  function setupMainMenu() {
+    for (const row of MAIN_MENU.querySelectorAll("[data-to]")) {
+      const page = MAIN_MENU.querySelector('[data-page="' + row.dataset.to + '"]');
+      const back = page.querySelector(".mm-back");
+      row.addEventListener("click", () => { M.hapticTap(); showMenuPage(row.dataset.to); back.focus({ preventScroll: true }); });
+      back.addEventListener("click", () => { M.hapticTap(); showMenuPage("home"); row.focus({ preventScroll: true }); });
+    }
   }
 
   // ---------- pane menu ----------
@@ -575,6 +611,7 @@
       }
       p.extra.appendChild(wrap);
     }
+    p.extra.firstChild.dataset.roomId = rid;
     p.extra.hidden = !d.lights.length;
     paintRoomState();
   }
@@ -834,6 +871,7 @@
   function tick() {
     if (!M.formatTimeCardParts) return; // the rest of the dashboard is still loading
     refreshHouse();
+    if (!MAIN_MENU.hidden) paintMainMenu();
     const p = M.formatTimeCardParts("time_date");
     const text = p.time + (p.ampm ? " " + p.ampm : "");
     if (text + p.date === clockText) return;
@@ -930,6 +968,7 @@
   setupDivider();
   setupHandle();
   setupRailHold();
+  setupMainMenu();
   setupHistory();
   HOUSE_BTN.addEventListener("click", () => { M.hapticTap(); layout.drawer ? closeDrawer() : openDrawer(); });
   BACKDROP.addEventListener("click", closeDrawer);
@@ -949,6 +988,6 @@
 
   Object.assign(M, {
     viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomDevices, roomHasDevices, roomDeviceMatches,
-    closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer, openHistory, makeAnnounceCard,
+    closePaneMenu, showMenuPage, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer, openHistory, makeAnnounceCard,
   });
 })();

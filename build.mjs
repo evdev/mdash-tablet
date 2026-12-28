@@ -93,6 +93,7 @@ const FILE_MANAGER_ASSETS = [
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d10", name: "mdt-announce.js" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d11", name: "mdt-mp3-1.js" },
   { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d12", name: "mdt-mp3-2.js" },
+  { id: "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d13", name: "mdt-now.js" },
 ];
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -506,7 +507,7 @@ function assertPostCallTargets(chunks) {
     if (!new RegExp(`function ${name.replace(/\$/g, "\\$")}\\(`).test(all)) missing.add(name);
   }
   // The tablet scripts reach the dashboard through M.
-  for (const m of (tabletSrc + historySrc + announceSrc).matchAll(/\bM\??\.([\w$]+)/g)) {
+  for (const m of (tabletSrc + historySrc + announceSrc + nowSrc).matchAll(/\bM\??\.([\w$]+)/g)) {
     if (!new RegExp(`(?:function|let|const) ${m[1].replace(/\$/g, "\\$")}\\b`).test(chunks.join("\n"))) missing.add(m[1]);
   }
   if (missing.size) throw new Error(`Names that no script defines: ${[...missing].sort().join(", ")}`);
@@ -642,7 +643,10 @@ const historySrc = readFileSync(join(root, "src", "history.js"), "utf8")
 // Loaded when its card is first shown, which is only with a speaker chosen in the Hubitat app.
 const announceSrc = readFileSync(join(root, "src", "announce.js"), "utf8")
   .replace('"__ANNOUNCE_CSS__"', () => JSON.stringify(minifyCss("announce.css", readFileSync(join(root, "src", "announce.css"), "utf8")).trim()));
-assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out, historySrc, announceSrc]);
+// Loaded once the dashboard has been drawn.
+const nowSrc = readFileSync(join(root, "src", "now.js"), "utf8")
+  .replace('"__NOW_CSS__"', () => JSON.stringify(minifyCss("now.css", readFileSync(join(root, "src", "now.css"), "utf8")).trim()));
+assertPostCallTargets([part1Merged, partCoreOut, part2Out, tabletSrc, part3Out, part4Out, historySrc, announceSrc, nowSrc]);
 
 const jsOutputs = [
   ["mdt-app.js", minifyJs("mdt-app.js", part1Merged)],
@@ -653,6 +657,7 @@ const jsOutputs = [
   ["mdt-tablet.js", minifyJs("mdt-tablet.js", tabletSrc)],
   ["mdt-history.js", minifyJs("mdt-history.js", historySrc)],
   ["mdt-announce.js", minifyJs("mdt-announce.js", announceSrc)],
+  ["mdt-now.js", minifyJs("mdt-now.js", nowSrc)],
 ];
 
 for (const [name, content] of jsOutputs) {

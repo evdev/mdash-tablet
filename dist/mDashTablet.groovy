@@ -1,12 +1,12 @@
-// mDash Tablet v0.7.1
+// mDash Tablet v0.8.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
 //
 // INSTALL:
 //   1. Paste this file into Apps Code, enable OAuth, Save.
-//   2. Upload the 18 files from dist/upload/ to Settings -> File Manager:
-//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-history.js, mdt-announce.js, mdt-mp3-1.js, mdt-mp3-2.js, mdt-tablet.css,
+//   2. Upload the 19 files from dist/upload/ to Settings -> File Manager:
+//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-history.js, mdt-announce.js, mdt-now.js, mdt-mp3-1.js, mdt-mp3-2.js, mdt-tablet.css,
 //        mdt-manifest.webmanifest, mdt-sw.js, mdt-icon-192.b64, mdt-icon-512.b64
 //   3. For announcements, also paste mDashTabletSpeakers.groovy into Apps Code and Save.
 //   4. Apps -> Add User App -> mDash Tablet -> select devices -> Done
@@ -17,7 +17,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.7.1"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.8.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -91,7 +91,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.7.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.8.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -106,7 +106,7 @@ def mainPage() {
                 paragraph mldCallout("warning", "Dashboard files missing",
                     "Upload these files via <b>Settings → File Manager</b> (root folder, exact names). " +
                     "Easiest: install/update via <b>Hubitat Package Manager</b>.")
-                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-history.js</code></li><li><code>mdt-announce.js</code></li><li><code>mdt-mp3-1.js</code></li><li><code>mdt-mp3-2.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
+                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-history.js</code></li><li><code>mdt-announce.js</code></li><li><code>mdt-now.js</code></li><li><code>mdt-mp3-1.js</code></li><li><code>mdt-mp3-2.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
                 if (names) {
                     def mld = names.findAll { it?.contains("mdt-") }
                     paragraph "<small>Files seen on hub: ${mld ? mld.join(', ') : '(none matching mdt-*)'}</small>"
@@ -218,6 +218,7 @@ def mainPage() {
                 input "unlockPin", "password", title: "Unlock PIN", required: false
                 paragraph "<small>PIN is validated before unlock and garage-open commands. Locking and closing do not require a PIN.</small>"
             }
+            jfnSettingsInputs()
         }
         section(sectionTitleWithCount("Sensors", sensorsCount), hideable: true, hidden: sensorsSectionCollapsed()) {
             paragraph "<small>Sensors appear in the Sensors view. Multi-sensors may overlap with other pickers; temperature + humidity or illuminance merge into one tile. Alert types (motion, contact, etc.) stay primary with other readings in the footer. C-8 Pro <b>BTHome</b> / Shelly BLU devices use the matching typed lists (motion, contact, temperature, …); occupancy-only and button devices go under <b>Other / generic sensors</b>.</small>"
@@ -665,6 +666,7 @@ def installed() {
     try { initializeNotifications() } catch (e) { log.warn "mDash Tablet: notifications init failed: ${e}" }
     try { initializeTriggers() } catch (e) { log.warn "mDash Tablet: triggers init failed: ${e}" }
     try { initializeAnnounce() } catch (e) { log.warn "mDash Tablet: announcements init failed: ${e}" }
+    try { initializeJfn() } catch (e) { log.warn "mDash Tablet: temporary changes init failed: ${e}" }
     ensureSystemStartSubscription()
 }
 
@@ -680,6 +682,7 @@ def updated() {
     try { initializeNotifications() } catch (e) { log.warn "mDash Tablet: notifications init failed: ${e}" }
     try { initializeTriggers() } catch (e) { log.warn "mDash Tablet: triggers init failed: ${e}" }
     try { initializeAnnounce() } catch (e) { log.warn "mDash Tablet: announcements init failed: ${e}" }
+    try { initializeJfn() } catch (e) { log.warn "mDash Tablet: temporary changes init failed: ${e}" }
     ensureSystemStartSubscription()
     syncDebugLoggingAutoOff()
 }
@@ -702,6 +705,7 @@ def hubSystemStart(evt) {
     try { initializeHsm() } catch (e) { log.warn "mDash Tablet: HSM init failed after reboot: ${e}" }
     try { initializeNotifications() } catch (e) { log.warn "mDash Tablet: notifications init failed after reboot: ${e}" }
     try { initializeTriggers() } catch (e) { log.warn "mDash Tablet: triggers init failed after reboot: ${e}" }
+    try { initializeJfn() } catch (e) { log.warn "mDash Tablet: temporary changes init failed after reboot: ${e}" }
     try { syncDebugLoggingAutoOff() } catch (e) { log.warn "mDash Tablet: debug-log re-arm failed after reboot: ${e}" }
 }
 
@@ -1381,6 +1385,7 @@ def rewriteDashboardAssetRefsToFileManager(String html) {
         ["content", "app-post3.js", assetJsPost3File()],
         ["content", "app-history.js", assetJsHistoryFile()],
         ["content", "app-announce.js", assetJsAnnounceFile()],
+        ["content", "app-now.js", assetJsNowFile()],
         ["content", "app-holiday.js", assetJsHolidayFile()],
         ["content", "app-synagogue.js", assetJsSynagogueFile()],
     ].each { spec ->
@@ -1412,6 +1417,7 @@ def assetJsPost3File() { return "mdt-app-post3.js" }
 def assetJsTabletFile() { return "mdt-tablet.js" }
 def assetJsHistoryFile() { return "mdt-history.js" }
 def assetJsAnnounceFile() { return "mdt-announce.js" }
+def assetJsNowFile() { return "mdt-now.js" }
 // The MP3 encoder, in two files because one would be over the hub's limit.
 def assetJsMp3File(int part) { return "mdt-mp3-${part}.js".toString() }
 def assetCssTabletFile() { return "mdt-tablet.css" }
@@ -1426,7 +1432,7 @@ def assetIcon512File() { return "mdt-icon-512.b64" }
 def requiredAssetFiles() {
     return [
         assetHtmlFile(), assetCssFile(), assetCssPostFile(), assetJsFile(), assetJsCoreFile(), assetJsPostFile(), assetJsPost2File(), assetJsPost3File(),
-        assetJsTabletFile(), assetJsHistoryFile(), assetJsAnnounceFile(), assetJsMp3File(1), assetJsMp3File(2), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
+        assetJsTabletFile(), assetJsHistoryFile(), assetJsAnnounceFile(), assetJsNowFile(), assetJsMp3File(1), assetJsMp3File(2), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
     ]
 }
 
@@ -1650,7 +1656,7 @@ def renderPngFromBase64Asset(String b64FileName, String missingMsg) {
 }
 
 def missingAssetHtml() {
-    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these eighteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-history.js</li><li>mdt-announce.js</li><li>mdt-mp3-1.js</li><li>mdt-mp3-2.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
+    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these nineteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-history.js</li><li>mdt-announce.js</li><li>mdt-now.js</li><li>mdt-mp3-1.js</li><li>mdt-mp3-2.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
 }
 
 // ---------------------------------------------------------------------------
@@ -1669,6 +1675,7 @@ mappings {
     path("/tablet.js") { action: [GET: "renderJsTablet"] }
     path("/app-history.js") { action: [GET: "renderJsHistory"] }
     path("/app-announce.js") { action: [GET: "renderJsAnnounce"] }
+    path("/app-now.js") { action: [GET: "renderJsNow"] }
     path("/app-mp3-1.js") { action: [GET: "renderJsMp3a"] }
     path("/app-mp3-2.js") { action: [GET: "renderJsMp3b"] }
     path("/tablet.css") { action: [GET: "renderCssTablet"] }
@@ -1714,6 +1721,8 @@ mappings {
     path("/schedules/delete") { action: [POST: "schedulesDelete"] }
     path("/schedules/toggle") { action: [POST: "schedulesToggle"] }
     path("/schedules/test") { action: [POST: "schedulesTest"] }
+    path("/schedules/skip") { action: [POST: "schedulesSkip"] }
+    path("/now") { action: [POST: "jfnPost"] }
     path("/saver") { action: [POST: "saveSaver"] }
     path("/saver/photos") { action: [GET: "saverPhotosGet"] }
     path("/history") { action: [GET: "historyGet"] }
@@ -1766,7 +1775,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.7.1.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.8.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1784,6 +1793,7 @@ def renderIndex() {
         html = appendAccessToken(html, "content", "app-post3.js", token)
         html = appendAccessToken(html, "content", "app-history.js", token)
         html = appendAccessToken(html, "content", "app-announce.js", token)
+        html = appendAccessToken(html, "content", "app-now.js", token)
         html = appendAccessToken(html, "content", "app-holiday.js", token)
         html = appendAccessToken(html, "content", "app-synagogue.js", token)
     }
@@ -1855,11 +1865,12 @@ def renderJsHistory() {
     renderVersionedAsset("application/javascript", js)
 }
 
-def renderJsAnnounce() { return renderAnnounceAsset(assetJsAnnounceFile()) }
-def renderJsMp3a() { return renderAnnounceAsset(assetJsMp3File(1)) }
-def renderJsMp3b() { return renderAnnounceAsset(assetJsMp3File(2)) }
+def renderJsAnnounce() { return renderLateAsset(assetJsAnnounceFile()) }
+def renderJsNow() { return renderLateAsset(assetJsNowFile()) }
+def renderJsMp3a() { return renderLateAsset(assetJsMp3File(1)) }
+def renderJsMp3b() { return renderLateAsset(assetJsMp3File(2)) }
 
-def renderAnnounceAsset(String file) {
+def renderLateAsset(String file) {
     def js = readLocalAsset(file)
     if (!js) return renderMissingAsset("application/javascript", "console.warn('Upload ${file} to File Manager');".toString())
     renderVersionedAsset("application/javascript", js)
@@ -1920,7 +1931,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.7.1.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.8.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -2297,6 +2308,7 @@ def renderData() {
     out << "]"
     out << snapshotsJsonFragment()
     out << lightJobJsonFragment()
+    out << jfnJsonFragment()
     out << sunTimesJsonFragment()
     out << notificationsJsonFragment()
     out << htmlTilesJsonFragment()
@@ -3610,6 +3622,7 @@ def executeOneCmd(id, c, v, pin) {
         } else {
             runAudioCmd(mp, c, v)
         }
+        jfnTold([id], c, v)
         return [ok: true]
     } catch (e) {
         logCmdFailure(targetDev, c, v, e.message ?: e.toString())
@@ -4361,6 +4374,7 @@ def lightsBulkFromParams(body) {
     }
     def scopeDevices = lightsInScope(parsed.scope, parsed.roomId)
     def steps = buildBulkSteps(cmd, scopeDevices)
+    jfnTold(scopeDevices.collect { it.id }, cmd)
     def result = enqueueLightCommandJob("bulk", steps, [scope: parsed.scope, cmd: cmd, roomId: parsed.roomId], scopeDevices.collect { it.id })
     return renderAsyncEnqueueResult(result, [cmd: cmd, scope: parsed.scope])
 }
@@ -9527,6 +9541,791 @@ def saveFavoritesFromList(ids, sizes = null) {
 }
 
 // ===========================================================================
+// Just for now: a change that ends by itself
+// ===========================================================================
+// state.jfnJson is a JSON list with one item for each temporary change:
+//   key, kind (light, outlet, fan, shade, tstat, lock, garage, room), id
+//   set      on, off, open, closed or temp: how the device was set
+//   back     the state to go back to. A room has lights: [[id, back], ...] instead
+//   as       the action of a schedule that was skipped meanwhile. It replaces back
+//   end      when it ends, in ms. until: "bed" or "morning" when that is what was chosen
+//   entry    a lock that waits for its door to open and close once
+//   phase    "" running, "in" or "door" a lock waiting for its door, "ask" a garage door that
+//            is still open, "back" put back, waiting for the device to say so at check
+// One job, jfnTick, runs at the next moment that something is due. Events of these devices only
+// say when somebody else changed one: then it stays the way they left it.
+// Nothing here ever unlocks a lock or opens a garage door except the request that starts it.
+// ===========================================================================
+def jfnMaxMs(kind) { return jfnSecure(kind) ? 3600000L : 86400000L }
+def jfnSecure(kind) { return kind == "lock" || kind == "garage" }
+def jfnBed() { return state.jfnBed?.toString() ?: "22:30" }
+def jfnMorning() { return state.jfnMorning?.toString() ?: "07:00" }
+
+def jfnList() {
+    if (!state.jfnJson) return []
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.jfnJson.toString())
+        return parsed instanceof List ? parsed.findAll { it instanceof Map } : []
+    } catch (e) {
+        log.warn "mDash Tablet: the list of temporary changes could not be read: ${e}"
+        return []
+    }
+}
+
+def jfnDevices(kind) {
+    switch (kind) {
+        case "light": return asDeviceList(lights)
+        case "outlet": return asDeviceList(outletSwitches)
+        case "fan": return asDeviceList(ceilingFans)
+        case "shade": return asDeviceList(allWindowShades())
+        case "tstat": return asDeviceList(allThermostats())
+        case "lock": return asDeviceList(locks)
+        case "garage": return asDeviceList(garageDoors)
+    }
+    return []
+}
+
+def jfnDevice(kind, id) { return jfnDevices(kind).find { it?.id?.toString() == id?.toString() } }
+def jfnDoorSensor(lockId) { return asDeviceList(settings?."jfnDoor_${lockId}")[0] }
+def jfnDoorOpen(lockId) {
+    def sensor = jfnDoorSensor(lockId)
+    return sensor != null && safeCurrent(sensor, "contact")?.toString() == "open"
+}
+
+// A garage door closes by itself only when that was chosen for it and its opener was confirmed.
+def jfnGarageCloses(id) {
+    return settings?."jfnGarage_${id}"?.toString() == "close" && settings?."jfnGarageOk_${id}" == true
+}
+
+def jfnName(Map x) {
+    if (x.kind == "room") {
+        def room = (app.getRooms() ?: []).find { it.id?.toString() == x.id?.toString() }
+        return "${room?.name ?: 'Unassigned'} lights".toString()
+    }
+    def d = jfnDevice(x.kind, x.id)
+    return (d?.displayName ?: d?.name ?: "A device").toString()
+}
+
+// Settings page: the door sensor of each lock, and what each garage door does when its time is up.
+def jfnSettingsInputs() {
+    def lockList = asDeviceList(locks)
+    def garageList = asDeviceList(garageDoors)
+    if (!lockList && !garageList) return
+    paragraph "<b>Just for now</b><br><small>On the dashboard, hold a button, slide right for longer and let go. The device goes back by itself. A lock with a door sensor can also stay unlocked for one entry, and never locks while its door is open.</small>"
+    lockList.each { d ->
+        input "jfnDoor_${d.id}", "capability.contactSensor", title: "Door sensor for ${htmlEsc(d.displayName)}", multiple: false, required: false, submitOnChange: true
+    }
+    garageList.each { d ->
+        input "jfnGarage_${d.id}", "enum", title: "When the time for ${htmlEsc(d.displayName)} is up", options: [["remind": "Remind me to close it"], ["close": "Close it by itself"]], defaultValue: "remind", required: false, submitOnChange: true
+        if (settings?."jfnGarage_${d.id}"?.toString() == "close") {
+            paragraph mldCallout("warning", "Before this door closes by itself",
+                "The opener must flash a light and beep for at least 5 seconds before it closes the door, as US safety rules require when nobody is there. Openers that do not warn, one-piece doors and swinging doors must stay on the reminder.")
+            input "jfnGarageOk_${d.id}", "bool", title: "This is a sectional door, and its opener flashes and beeps before it closes", defaultValue: false, submitOnChange: true
+        }
+    }
+}
+
+// The next time after `from` that the hub's clock shows hm ("22:30").
+def jfnClockMs(String hm, long from) {
+    def parts = hm.split(":")
+    def cal = Calendar.getInstance(hubZone())
+    cal.setTimeInMillis(from)
+    cal.set(Calendar.HOUR_OF_DAY, parts[0].toInteger())
+    cal.set(Calendar.MINUTE, parts[1].toInteger())
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    if (cal.getTimeInMillis() <= from) cal.add(Calendar.DATE, 1)
+    return cal.getTimeInMillis()
+}
+
+// ---------- what a device reports ----------
+// Does this event agree with the wanted state? null when it says nothing about it.
+def jfnAgrees(Map x, want, temp, String name, value) {
+    def v = value?.toString()?.toLowerCase()
+    if (v == null) return null
+    switch (x.kind) {
+        case "light":
+        case "outlet":
+        case "room":
+            return name == "switch" ? (v == "on") == (want == "on") : null
+        case "fan":
+            if (name == "switch") return (v == "on") == (want == "on")
+            return name == "speed" ? (v != "off") == (want == "on") : null
+        case "shade":
+            if (name != "windowShade" || !(v in ["open", "closed", "partially open"])) return null
+            return (v == "closed") == (want == "closed")
+        case "lock":
+            if (name != "lock") return null
+            if (v == "locked") return want == "closed"
+            return v.startsWith("unlocked") ? want == "open" : null
+        case "garage":
+            return name == "door" && v in ["open", "closed"] ? (v == "closed") == (want == "closed") : null
+        case "tstat":
+            if (name == "thermostatMode") return v == x.mode ? null : false
+            if (name != (x.mode == "cool" ? "coolingSetpoint" : "heatingSetpoint") || !isNumberLike(value)) return null
+            return Math.abs(new BigDecimal(value.toString()).doubleValue() - (temp as double)) < 0.3d
+    }
+    return null
+}
+
+def jfnBackWant(Map x) {
+    if (jfnSecure(x.kind)) return "closed"
+    if (x.kind == "shade") return x.back?.pos != null ? ((x.back.pos as int) > 0 ? "open" : "closed") : x.back?.st
+    return x.back?.s == 1 ? "on" : "off"
+}
+
+def jfnAttributes(kind) {
+    switch (kind) {
+        case "fan": return ["switch", "speed"]
+        case "shade": return ["windowShade"]
+        case "tstat": return ["heatingSetpoint", "coolingSetpoint", "thermostatMode"]
+        case "lock": return ["lock"]
+        case "garage": return ["door"]
+    }
+    return ["switch"]
+}
+
+// Is it the way the end of the change left it? Read from the device.
+def jfnIsBack(Map x) {
+    if (x.kind == "room") return true
+    def d = jfnDevice(x.kind, x.id)
+    if (!d) return true
+    def seen = jfnAttributes(x.kind).collect { jfnAgrees(x, jfnBackWant(x), x.back?.v, it, safeCurrent(d, it)) }
+    return seen.contains(true)
+}
+
+// Some devices repeat their old state while they work on a command.
+def jfnQuietMs(kind) { return kind == "shade" || kind == "tstat" ? 60000L : 3000L }
+def jfnCheckMs(kind) {
+    if (kind == "lock") return 20000L
+    if (kind == "tstat") return 180000L
+    return kind == "garage" || kind == "shade" ? 60000L : 30000L
+}
+
+// ---------- the list ----------
+def jfnSave(List list, boolean askPhone = true) {
+    def json = list ? groovy.json.JsonOutput.toJson(list) : null
+    if (json == null) state.remove("jfnJson")
+    else state.jfnJson = json
+    jfnSubscribe(list)
+    Long due = null
+    for (x in list) {
+        def at = x.phase == "back" ? x.check : (x.phase ? null : x.end)
+        if (at != null && (due == null || (at as long) < due)) due = at as long
+    }
+    try { unschedule("jfnTick") } catch (e) {}
+    if (due != null) runOnce(new Date(Math.max(due, now() + 1000L)), "jfnTick", [overwrite: true])
+    if (askPhone && phoneLinked()) {
+        try { unschedule("jfnShared") } catch (e) {}
+        if (list.any { it.phase != "back" }) runIn(2, "jfnShared", [overwrite: true])
+    }
+}
+
+def jfnSubscribe(List list, boolean force = false) {
+    def want = [] as Set
+    for (x in list) {
+        if (x.kind == "room") x.lights.each { want << "light:" + it.id }
+        else want << x.kind + ":" + x.id
+    }
+    def sig = want.sort().join(",")
+    if (!force && sig == (state.jfnSubs ?: "")) return
+    try { unsubscribe("jfnEvent") } catch (e) {}
+    if (sig) state.jfnSubs = sig
+    else state.remove("jfnSubs")
+    for (key in want) {
+        def parts = key.toString().split(":")
+        def d = jfnDevice(parts[0], parts[1])
+        if (!d) continue
+        try {
+            for (attr in jfnAttributes(parts[0])) subscribe(d, attr, jfnEvent)
+            def sensor = parts[0] == "lock" ? jfnDoorSensor(parts[1]) : null
+            if (sensor) subscribe(sensor, "contact", jfnEvent)
+        } catch (e) { log.warn "mDash Tablet: could not listen to ${key}: ${e}" }
+    }
+}
+
+// After an update, a settings change or a restart of the hub. What ended meanwhile ends now.
+def initializeJfn() {
+    def list = jfnList().findAll { x ->
+        x.kind == "room" ? (x.lights = x.lights.findAll { jfnDevice("light", it.id) }) : jfnDevice(x.kind, x.id)
+    }
+    for (x in list) {
+        if (x.kind != "lock" || !(x.phase in ["in", "door"])) continue
+        if (!jfnDoorOpen(x.id)) jfnDoor(x, "closed")
+    }
+    jfnSubscribe(list, true)
+    jfnSave(list)
+}
+
+def jfnNote(Map x, String text) {
+    appendNotification(text, null, "Just for now")
+    def saved = parseNotificationsState()
+    x.note = saved ? saved[-1].id : null
+}
+
+def jfnForget(List list, Map x) {
+    list.remove(x)
+    if (!x.note) return
+    persistNotificationsState(parseNotificationsState().findAll { it.id != x.note })
+}
+
+// A light that somebody wants to keep as it is, is no longer the room's to put back.
+def jfnLeaveRoom(List list, lightId) {
+    for (x in list.findAll { it.kind == "room" }) {
+        x.lights = x.lights.findAll { it.id?.toString() != lightId?.toString() }
+        if (!x.lights) jfnForget(list, x)
+    }
+}
+
+// A tap on a dashboard. It counts at once, also in the first moments, when jfnEvent does not listen yet.
+def jfnTold(ids, c, v = null) {
+    if (!state.jfnJson) return
+    try {
+        def on = c == "setLevel" && isNumberLike(v) ? ((v as double) > 0d ? "on" : "off") : c
+        def list = jfnList()
+        def before = groovy.json.JsonOutput.toJson(list)
+        def own = ids.collect { it.toString() }
+        for (x in list.collect()) {
+            def says = null // the attribute and value that this command leads to
+            switch (x.kind) {
+                case "shade":
+                    if (c in ["open", "close"]) says = ["windowShade", c == "open" ? "open" : "closed"]
+                    else if (c == "setPosition" && isNumberLike(v)) says = ["windowShade", (v as double) > 0d ? "partially open" : "closed"]
+                    break
+                case "garage": if (c in ["open", "close"]) says = ["door", c == "open" ? "open" : "closed"]; break
+                case "lock": if (c in ["lock", "unlock"]) says = ["lock", c + "ed"]; break
+                case "tstat":
+                    if (c == "setMode") says = ["thermostatMode", v]
+                    else if (c in ["off", "modeAuto", "modeHeat", "modeCool"]) says = ["thermostatMode", c == "off" ? c : c.substring(4)]
+                    else if (c == "setHeat") says = ["heatingSetpoint", v]
+                    else if (c == "setCool") says = ["coolingSetpoint", v]
+                    break
+                default:
+                    if (x.kind == "fan" && c == "setSpeed") says = ["speed", v]
+                    else if (on in ["on", "off"]) says = ["switch", on]
+            }
+            if (!says) continue
+            if (x.kind == "room") {
+                if (says[1] == x.set) continue
+                x.lights = x.lights.findAll { l -> !(l.id in own) || list.any { it.kind == "light" && it.id == l.id } }
+                if (!x.lights) jfnForget(list, x)
+            } else if (x.id in own) {
+                boolean back = x.phase == "back"
+                if (jfnAgrees(x, back ? jfnBackWant(x) : x.set, back ? x.back?.v : x.temp, says[0], says[1]) == false) jfnForget(list, x)
+            }
+        }
+        if (groovy.json.JsonOutput.toJson(list) != before) jfnSave(list)
+    } catch (e) { log.warn "mDash Tablet: temporary changes after a tap failed: ${e}" }
+}
+
+// ---------- start ----------
+def jfnCommand(kind, d, String c, v = null) {
+    logControl("just for now", "${deviceLabel(d)} ${cmdDetail(c, v)}")
+    switch (kind) {
+        case "fan": runFanCmd(d, c, v); break
+        case "shade": runShadeCmd(d, c, v); break
+        case "lock": runLockCmd(d, c, v); break
+        case "garage": runGarageDoorCmd(d, c, v); break
+        case "tstat":
+            // Not runThermostatCmd: it would round the half degrees of an old setpoint.
+            if (c == "setCool") d.setCoolingSetpoint(v)
+            else d.setHeatingSetpoint(v)
+            break
+        default: runLightCmd(d, c, v)
+    }
+}
+
+// What a request means for this device right now: the state to go back to, and the command to send.
+def jfnPlan(kind, d, String want, temp) {
+    if (kind == "light" || kind == "outlet") {
+        def cur = captureLightState(d)
+        if (want == "on") return [back: [s: 0], run: cur.s ? null : "on"]
+        if (want == "off" && cur.s) return [back: cur, run: "off"]
+        return [error: want == "off" ? "It is already off" : "invalid state"]
+    }
+    if (kind == "fan") {
+        def speed = safeCurrent(d, "speed")?.toString()
+        def sw = safeCurrent(d, "switch")?.toString()
+        boolean on = sw != null ? sw == "on" : (speed != null && speed.toLowerCase() != "off")
+        if (want == "on") return [back: [s: 0], run: on ? null : "on"]
+        if (want == "off" && on) return [back: [s: 1, sp: speed?.toLowerCase() in ["on", "off"] ? null : speed], run: "off"]
+        return [error: want == "off" ? "It is already off" : "invalid state"]
+    }
+    if (kind == "shade") {
+        def st = shadeStatus(d)?.toString()?.toLowerCase()
+        def at = shadeSupportsPosition(d) ? shadePosition(d) : null
+        def back = at != null ? [pos: Math.round(at as double) as int] : [st: st == "closed" ? "closed" : "open"]
+        if (want == "open") return st == "open" ? [back: [st: "closed"], run: null] : [back: back, run: "open"]
+        if (want == "closed" && st != "closed") return [back: back, run: "close"]
+        return [error: want == "closed" ? "It is already closed" : "invalid state"]
+    }
+    if (kind == "tstat") {
+        def mode = safeCurrent(d, "thermostatMode")?.toString()?.toLowerCase()
+        if (!(mode in ["heat", "cool"])) return [error: "Choose Heat or Cool first"]
+        def was = safeCurrent(d, mode == "cool" ? "coolingSetpoint" : "heatingSetpoint")
+        if (!isNumberLike(was) || !isNumberLike(temp)) return [error: "missing temperature"]
+        def range = thermostatDialRange(thermostatTempUnit(d))
+        def next = new BigDecimal(temp.toString())
+        def old = new BigDecimal(was.toString())
+        // A driver that gives no unit can be in Celsius: then its old setpoint is outside this range too.
+        boolean known = range && old >= range.min && old <= range.max
+        if (known && (next < range.min || next > range.max)) return [error: "temperature out of range"]
+        return [back: [v: old], mode: mode, temp: next, run: mode == "cool" ? "setCool" : "setHeat", v: next]
+    }
+    if (want != "open") return [error: "invalid state"]
+    def st = safeCurrent(d, kind == "lock" ? "lock" : "door")?.toString()?.toLowerCase()
+    if (kind == "lock") return [back: [:], run: st?.startsWith("unlocked") ? null : "unlock"]
+    return [back: [:], run: st in ["open", "opening"] ? null : "open"]
+}
+
+// The end that a request asks for: [end, until, entry] or [error].
+def jfnEnd(kind, id, Map body) {
+    long t = now()
+    if (body.entry == true) {
+        if (kind != "lock" || !jfnDoorSensor(id)) return [error: "One entry needs a door sensor for this lock"]
+        return [end: t + 600000L, until: null, entry: true]
+    }
+    def until = body.until?.toString()
+    if (until in ["bed", "morning"]) {
+        if (jfnSecure(kind)) return [error: "An hour at most"]
+        return [end: jfnClockMs(until == "bed" ? jfnBed() : jfnMorning(), t), until: until, entry: false]
+    }
+    if (!isNumberLike(body.ms)) return [error: "missing time"]
+    long ms = Math.round(new BigDecimal(body.ms.toString()).doubleValue())
+    if (ms < 30000L) return [error: "The time is too short"]
+    if (ms > jfnMaxMs(kind) + 60000L) return [error: jfnSecure(kind) ? "An hour at most" : "A day at most"]
+    return [end: t + ms, until: null, entry: false]
+}
+
+def jfnStart(Map body) {
+    def kind = body.kind?.toString()
+    def id = body.id?.toString()
+    def want = kind == "tstat" ? "temp" : body.set?.toString()
+    def list = jfnList()
+    def old = list.find { it.kind == kind && it.id == id && it.phase != "back" }
+    boolean slow = false
+    if (old) {
+        // Another tablet can still show how it was before that.
+        if (old.set != want) return [error: "It already has a time"]
+        def dev = kind == "room" || kind == "tstat" ? null : jfnDevice(kind, id)
+        boolean off = dev && jfnAttributes(kind).any { jfnAgrees(old, old.set, null, it, safeCurrent(dev, it)) == false }
+        if (!off) return jfnChange([key: old.key] + body)
+        slow = now() <= (old.quiet as long)
+    }
+    def time = jfnEnd(kind, id, body)
+    long t = now()
+    def x = [key: t, kind: kind, id: id, set: want, start: t, phase: ""]
+    while (list.any { it.key == x.key }) x.key++
+    if (kind == "room") {
+        if (time.error) return [error: time.error]
+        def all = lightsInScope("room", id)
+        if (!all) return [error: "device not found"]
+        if (!(want in ["on", "off"])) return [error: "invalid state"]
+        def now0 = all.collectEntries { [(it.id.toString()): captureLightState(it)] }
+        int on = now0.values().count { it.s } as int
+        // All on, for a while: all off afterwards. All off, for a while: all on. Otherwise each light goes back.
+        def same = want == "on" ? (on == all.size() ? [s: 0] : null) : (on == 0 ? [s: 1] : null)
+        x.then = same ? (same.s ? "on" : "off") : "was"
+        x.lights = all.collect { d ->
+            def own = list.find { it.kind == "light" && it.id == d.id.toString() && it.phase != "back" }
+            [id: d.id.toString(), back: same ?: own?.back ?: now0[d.id.toString()]]
+        }
+        if (same == null && want == "on" && x.lights.every { !it.back.s }) x.then = "off"
+        def ids = x.lights.collect { it.id }
+        list.findAll { it.kind == "light" && it.id in ids }.each { jfnForget(list, it) }
+        def steps = all.findAll { (now0[it.id.toString()].s == 1) != (want == "on") }.collect { [id: it.id, cmds: [[want, null]]] }
+        logControl("just for now", "${jfnName(x)} ${want}")
+        enqueueLightCommandJob("bulk", steps, [scope: snapshotScopeKey("room", id), cmd: want], ids)
+    } else {
+        def d = jfnDevice(kind, id)
+        if (!d) return [error: "device not found"]
+        if (time.error) return [error: time.error]
+        if (jfnSecure(kind)) {
+            def pin = validateUnlockPin(body.pin?.toString())
+            if (!pin.ok) return [error: pin.error]
+        }
+        def plan = jfnPlan(kind, d, want, body.temp)
+        if (plan.error) return [error: plan.error]
+        if (plan.run) jfnCommand(kind, d, plan.run, plan.v)
+        x.back = slow ? old.back : plan.back
+        if (kind == "tstat") { x.temp = plan.temp; x.mode = plan.mode }
+        list.findAll { it.kind == kind && it.id == id }.each { jfnForget(list, it) }
+    }
+    x.quiet = t + jfnQuietMs(kind)
+    x.end = time.end
+    x.until = time.until
+    x.entry = time.entry
+    if (x.entry && jfnDoorOpen(id)) x.phase = "in"
+    list << x
+    jfnSave(list)
+    return [ok: true]
+}
+
+def jfnChange(Map body) {
+    def list = jfnList()
+    def x = list.find { it.key?.toString() == body.key?.toString() && it.phase != "back" }
+    if (!x) return [error: "It has ended already"]
+    def time = jfnEnd(x.kind, x.id, body)
+    if (time.error) return [error: time.error]
+    if (jfnSecure(x.kind) && (x.phase || (time.end as long) > (x.end as long) + 1000L)) {
+        def pin = validateUnlockPin(body.pin?.toString())
+        if (!pin.ok) return [error: pin.error]
+    }
+    if (x.kind == "tstat" && isNumberLike(body.temp) && new BigDecimal(body.temp.toString()) != x.temp) {
+        def d = jfnDevice("tstat", x.id)
+        def plan = jfnPlan("tstat", d, "temp", body.temp)
+        if (plan.error) return [error: plan.error]
+        jfnCommand("tstat", d, plan.run, plan.v)
+        x.temp = plan.temp
+        x.quiet = now() + jfnQuietMs("tstat")
+    }
+    if (x.note) {
+        persistNotificationsState(parseNotificationsState().findAll { it.id != x.note })
+        x.remove("note")
+    }
+    x.start = now()
+    x.end = time.end
+    x.until = time.until
+    x.entry = time.entry
+    x.phase = x.entry && jfnDoorOpen(x.id) ? "in" : ""
+    jfnSave(list)
+    return [ok: true]
+}
+
+// ---------- end ----------
+// Sends a device back. It stays on the list as "back" until the device says that it is.
+def jfnEndItem(List list, Map x) {
+    long t = now()
+    try {
+        if (x.kind == "room") {
+            jfnForget(list, x)
+            // A light with a time of its own keeps it, and then goes to how it was before the room.
+            for (l in x.lights.collect()) {
+                def one = list.find { it.kind == "light" && it.id == l.id }
+                if (!one) continue
+                if (one.phase == "back") { jfnForget(list, one); continue }
+                one.back = l.back
+                if (l.as) one.as = l.as
+                x.lights.remove(l)
+            }
+            def own = x.lights.findAll { !it.as }
+            def map = own.collectEntries { [(it.id): it.back] }
+            logControl("just for now", "${jfnName(x)} back")
+            enqueueLightCommandJob("restore", buildRestoreSteps(map, own.collect { it.id }), [scope: snapshotScopeKey("room", x.id)], own.collect { it.id })
+            x.lights.findAll { it.as }.each { runScheduleAction(it.as) }
+            return
+        }
+        def d = jfnDevice(x.kind, x.id)
+        if (!d) { jfnForget(list, x); return }
+        if (x.as) {
+            jfnForget(list, x)
+            runScheduleAction(x.as)
+            return
+        }
+        jfnSendBack(x, d)
+        if (jfnIsBack(x)) { jfnForget(list, x); return }
+        if (x.note) persistNotificationsState(parseNotificationsState().findAll { it.id != x.note })
+        x.remove("note")
+        x.phase = "back"
+        x.check = t + jfnCheckMs(x.kind)
+    } catch (e) {
+        log.warn "mDash Tablet: ${jfnName(x)} could not be put back: ${e.message ?: e}"
+        jfnForget(list, x)
+        jfnNote([:], jfnFailText(x))
+    }
+}
+
+def jfnSendBack(Map x, d) {
+    def b = x.back ?: [:]
+    if (x.kind == "lock") jfnCommand("lock", d, "lock")
+    else if (x.kind == "garage") jfnCommand("garage", d, "close")
+    else if (x.kind == "tstat") jfnCommand("tstat", d, x.mode == "cool" ? "setCool" : "setHeat", b.v)
+    else if (x.kind == "fan") {
+        if (b.s != 1) jfnCommand("fan", d, "off")
+        else if (b.sp) jfnCommand("fan", d, "setSpeed", b.sp)
+        else jfnCommand("fan", d, "on")
+    } else if (x.kind == "shade") {
+        if (b.pos != null) jfnCommand("shade", d, "setPosition", b.pos)
+        else jfnCommand("shade", d, b.st == "closed" ? "close" : "open")
+    } else if (x.kind == "outlet") jfnCommand("outlet", d, b.s == 1 ? "on" : "off")
+    else {
+        logControl("just for now", "${deviceLabel(d)} back to ${b.s == 1 ? (b.l != null ? b.l + '%' : 'on') : 'off'}")
+        def step = buildRestoreDeviceStep(d, b)
+        if (step) enqueueLightCommandJob("restore", [step], null, [x.id])
+    }
+}
+
+def jfnFailText(Map x) {
+    def name = jfnName(x)
+    if (x.kind == "lock") return "${name} did not lock. Please check it.".toString()
+    if (x.kind == "garage") return "${name} did not close. Please check it.".toString()
+    if (x.kind == "light" || x.kind == "outlet" || x.kind == "fan") return "${name} did not turn ${x.back?.s == 1 ? 'on' : 'off'} when its time was up.".toString()
+    return "${name} did not go back when its time was up.".toString()
+}
+
+// A lock waits for its door, whatever asks it to lock.
+def jfnWaitDoor(Map x) {
+    if (x.kind != "lock" || !jfnDoorOpen(x.id)) return false
+    x.phase = "door"
+    x.entry = false
+    x.remove("check")
+    x.remove("tries")
+    return true
+}
+
+// Rooms first: a light in one can have a time of its own.
+def jfnInOrder(List list) { return list.findAll { it.kind == "room" } + list.findAll { it.kind != "room" } }
+
+def jfnTick() {
+    def list = jfnList()
+    long t = now()
+    for (x in jfnInOrder(list)) {
+        if (x.phase == "back") {
+            if ((x.check as long) > t) continue
+            if (jfnIsBack(x)) { jfnForget(list, x); continue }
+            // A lock gets a second try. A garage door is never closed twice without somebody asking.
+            if (jfnWaitDoor(x)) continue
+            if (x.kind == "lock" && !x.tries) {
+                x.tries = 1
+                x.check = t + jfnCheckMs("lock")
+                try { jfnCommand("lock", jfnDevice("lock", x.id), "lock") } catch (e) { log.warn "mDash Tablet: lock retry failed: ${e}" }
+                continue
+            }
+            log.warn "mDash Tablet: ${jfnFailText(x)}"
+            jfnForget(list, x)
+            jfnNote([:], jfnFailText(x))
+            continue
+        }
+        if (x.phase || (x.end as long) > t + 500L) continue
+        if (jfnWaitDoor(x)) continue
+        if (x.kind == "garage" && safeCurrent(jfnDevice("garage", x.id), "door")?.toString() == "closed") { jfnForget(list, x); continue }
+        // After a long pause, such as a hub that was off, somebody should look before the door moves.
+        if (x.kind == "garage" && !(jfnGarageCloses(x.id) && t - (x.end as long) < 120000L)) {
+            x.phase = "ask"
+            jfnNote(x, "${jfnName(x)} is still open.")
+            continue
+        }
+        jfnEndItem(list, x)
+    }
+    jfnSave(list)
+}
+
+// The door of a lock opened or closed.
+def jfnDoor(Map x, String value) {
+    if (value == "open") {
+        if (x.entry) x.phase = "in"
+    } else if (x.phase in ["in", "door"]) {
+        x.entry = false
+        x.phase = ""
+        x.start = now()
+        x.end = now() + 5000L
+    }
+}
+
+def jfnEvent(evt) {
+    def list = jfnList()
+    if (!list) return
+    def id = evt?.deviceId?.toString() ?: evt?.device?.id?.toString()
+    def name = evt?.name?.toString()
+    def before = groovy.json.JsonOutput.toJson(list)
+    long t = now()
+    // A light that does what its own time says is not leaving its room.
+    def one = list.find { it.kind == "light" && it.id == id }
+    boolean mine = one && jfnAgrees(one, one.phase == "back" ? jfnBackWant(one) : one.set, null, name, evt.value) != false
+    for (x in list.collect()) {
+        if (name == "contact") {
+            if (x.kind == "lock" && x.phase != "back" && jfnDoorSensor(x.id)?.id?.toString() == id) jfnDoor(x, evt.value?.toString())
+            continue
+        }
+        if (x.kind == "room") {
+            if (!mine && t > (x.quiet as long) && x.lights.any { it.id == id } && jfnAgrees(x, x.set, null, name, evt.value) == false) {
+                x.lights = x.lights.findAll { it.id != id }
+                if (!x.lights) jfnForget(list, x)
+            }
+            continue
+        }
+        if (x.id != id) continue
+        if (x.phase == "back") {
+            if (jfnAgrees(x, jfnBackWant(x), x.back?.v, name, evt.value)) jfnForget(list, x)
+        } else if ((t > (x.quiet as long) || name == "thermostatMode") && jfnAgrees(x, x.set, x.temp, name, evt.value) == false) {
+            logDbg("just for now — ${jfnName(x)} was changed, so it stays that way")
+            jfnForget(list, x)
+        }
+    }
+    if (groovy.json.JsonOutput.toJson(list) != before) jfnSave(list)
+}
+
+// ---------- schedules ----------
+// The part of a schedule's action that sets this one device, or null.
+def jfnSlice(action, kind, id) {
+    def target = [light: "lights", outlet: "outlets", fan: "fans", shade: "blinds", tstat: "thermostats", lock: "locks"][kind]
+    if (!target || action?.target?.toString() != target) return null
+    if (target == "thermostats") {
+        return scheduleThermostatIds(action.devices).contains(id?.toString()) ? action + [devices: [id.toString()]] : null
+    }
+    def own = scheduleStateList(action.states).findAll { it.id?.toString() == id?.toString() }
+    return own ? [target: target, states: own] : null
+}
+
+// A schedule that ran takes over the devices it set. One that was skipped has the last word at the end.
+def jfnAfterSchedule(List list, action, boolean skipped, long at) {
+    boolean changed = false
+    for (x in list.collect()) {
+        if (x.phase == "back" || (x.start as long) > at) continue
+        if (x.kind == "room") {
+            for (l in x.lights.collect()) {
+                def part = jfnSlice(action, "light", l.id)
+                if (!part) continue
+                if (skipped) l.as = part
+                else x.lights.remove(l)
+                changed = true
+            }
+            if (!x.lights) jfnForget(list, x)
+            continue
+        }
+        def part = jfnSlice(action, x.kind, x.id)
+        if (!part) continue
+        if (!skipped) jfnForget(list, x)
+        else if (!jfnSecure(x.kind)) x.as = part // a lock only ever locks
+        changed = true
+    }
+    return changed
+}
+
+def jfnScheduleDone(s, boolean skipped) {
+    if (!state.jfnJson) return
+    try {
+        def list = jfnList()
+        if (jfnAfterSchedule(list, s?.action, skipped, now())) jfnSave(list)
+    } catch (e) { log.warn "mDash Tablet: temporary changes after a schedule failed: ${e}" }
+}
+
+// Shared schedules run in the phone dashboard. This looks there after each one that is due, but only
+// while something is temporary.
+def jfnShared() {
+    if (!phoneLinked()) return
+    def list = jfnList()
+    if (!list.any { it.phase != "back" }) { state.remove("jfnSharedAt"); return }
+    long asked = now()
+    long since = (state.jfnSharedAt ?: 0L) as long
+    long again = asked + 1800000L
+    def plans = null
+    try { plans = phoneBody(phoneCall("/schedules"))?.schedules } catch (e) { plans = null }
+    boolean changed = false
+    if (plans instanceof List) {
+        state.jfnSharedAt = asked
+        for (s in plans) {
+            if (!(s instanceof Map)) continue
+            def skipped = s.lastResult instanceof Map ? s.lastResult.skipped : null
+            if (s.lastFired != null && (s.lastFired as long) > since && skipped != "mode") {
+                if (jfnAfterSchedule(list, s.action, skipped == "once", s.lastFired as long)) changed = true
+            }
+            if (s.enabled == true && s.nextFire != null) {
+                long next = (s.nextFire as long) + 15000L
+                if (next > asked && next < again) again = next
+            }
+        }
+    }
+    if (changed) jfnSave(list, false)
+    if (list.any { it.phase != "back" }) runOnce(new Date(again), "jfnShared", [overwrite: true])
+}
+
+// ---------- requests ----------
+def jfnJson() {
+    def list = jfnList().findAll { it.phase != "back" }
+    def out = [
+        at: now(), bed: jfnBed(), morning: jfnMorning(),
+        doors: asDeviceList(locks).findAll { jfnDoorSensor(it.id) }.collect { it.id as Long },
+        closes: asDeviceList(garageDoors).findAll { jfnGarageCloses(it.id) }.collect { it.id as Long },
+        items: list.collect { x ->
+            def o = x.subMap(["key", "kind", "set", "temp", "mode", "back", "as", "start", "end", "until", "entry", "phase", "then", "note"]).findAll { k, v -> v != null && v != "" && v != false }
+            o.id = x.id as Long
+            if (x.lights) {
+                o.lights = x.lights.collect { it.id as Long }
+                if (x.lights.any { it.as }) o.then = "was"
+            }
+            return o
+        }
+    ]
+    return groovy.json.JsonOutput.toJson(out)
+}
+
+def jfnJsonFragment() {
+    try { return ',"jfn":' + jfnJson() } catch (e) {
+        log.warn "mDash Tablet: temporary changes could not be read: ${e}"
+        return ""
+    }
+}
+
+def jfnPost() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def body = parseRequestJson()
+    if (!(body instanceof Map)) return renderJsonNoStore('{"ok":false,"error":"missing body"}', 400)
+    def result
+    try {
+        switch (body["do"]?.toString()) {
+            case "start": result = jfnStart(body); break
+            case "change": result = jfnChange(body); break
+            case "end": result = jfnFinish(body.key, false); break
+            case "keep": result = jfnFinish(body.key, true); break
+            case "all": result = jfnFinishAll(); break
+            case "times": result = jfnTimes(body); break
+            default: result = [error: "unknown action"]
+        }
+    } catch (e) {
+        log.warn "mDash Tablet: just for now failed: ${e}"
+        result = [error: e.message ?: e.toString()]
+    }
+    if (result.ok != true) {
+        def failure = groovy.json.JsonOutput.toJson([ok: false, error: result.error])
+        return renderJsonNoStore(failure, result.error == "wrong pin" ? 403 : (result.error == "device not found" ? 404 : 422))
+    }
+    return renderJsonNoStore(withAuthJson('{"ok":true,"jfn":' + jfnJson() + "}"), 200)
+}
+
+// Ends one now, or keeps the device as it is.
+def jfnFinish(key, boolean keep) {
+    def list = jfnList()
+    def x = list.find { it.key?.toString() == key?.toString() && it.phase != "back" }
+    if (!x) return [ok: true]
+    if (keep && jfnSecure(x.kind)) return [error: "invalid state"]
+    if (keep) {
+        jfnForget(list, x)
+        if (x.kind == "light") jfnLeaveRoom(list, x.id)
+    } else if (!jfnWaitDoor(x)) jfnEndItem(list, x)
+    jfnSave(list)
+    return [ok: true]
+}
+
+def jfnFinishAll() {
+    def list = jfnList()
+    for (x in jfnInOrder(list)) if (x.phase != "back" && !jfnWaitDoor(x)) jfnEndItem(list, x)
+    jfnSave(list)
+    return [ok: true]
+}
+
+// Bedtime and morning, for every tablet. What runs until one of them moves along, unless the new time has passed.
+def jfnTimes(Map body) {
+    def bed = body.bed?.toString()
+    def morning = body.morning?.toString()
+    if (![bed, morning].every { it ==~ /([01]\d|2[0-3]):[0-5]\d/ }) return [error: "invalid time"]
+    state.jfnBed = bed
+    state.jfnMorning = morning
+    def list = jfnList()
+    long t = now()
+    for (x in list) {
+        if (!x.until || x.phase) continue
+        long end = x.end as long
+        def hm = x.until == "bed" ? bed : morning
+        // The same clock time on the nearest day.
+        long next = jfnClockMs(hm, end - 43200000L)
+        if (next > t) x.end = next
+    }
+    jfnSave(list)
+    return [ok: true]
+}
+
+// ===========================================================================
 // Scheduler
 // ===========================================================================
 // Schedules are stored as a JSON map id->schedule in state.schedulesJson.
@@ -9912,6 +10711,7 @@ def schedulesJsonFragment() {
         out << ",\"nextFire\":" << (nextFire == null ? "null" : nextFire.toString())
         out << ",\"nextFireHm\":" << jsonStr(nextFire == null ? "" : hubWallHm(nextFire))
         out << ",\"nextFireOn\":" << jsonStr(nextFire == null ? "" : hubWallOn(nextFire))
+        out << ",\"skipAt\":" << (s?.skipAt == null ? "null" : s.skipAt.toString())
         out << ",\"trigger\":" << groovy.json.JsonOutput.toJson(s?.trigger ?: [:])
         out << ",\"action\":" << groovy.json.JsonOutput.toJson(s?.action ?: [:])
         out << ",\"onlyInModes\":["
@@ -10259,6 +11059,13 @@ def scheduledJobHandler(data) {
             }
         }
     }
+    if (scheduleTakeSkip(s)) {
+        log.info "mDash Tablet: schedule skipped this once — ${scheduleLogName(id, s)}"
+        s.lastResult = [ok: true, skipped: "once", ts: now()]
+        jfnScheduleDone(s, true)
+        scheduleAdvanceAfterTrigger(id, s, map, true)
+        return
+    }
     log.info "mDash Tablet: schedule ran — ${scheduleLogName(id, s)} · ${scheduleSummary(s)} · ${scheduleActionLogSummary(s?.action)}"
     def result = newScheduleActionResult()
     try {
@@ -10278,9 +11085,20 @@ def scheduledJobHandler(data) {
     } catch (e) {
         log.warn "mDash Tablet: schedule ${id} result save failed: ${e}"
     }
+    jfnScheduleDone(s, false)
     // The trigger already fired. Re-arm even when saving the result failed,
     // or a sunrise/sunset job would not be scheduled again.
     scheduleAdvanceAfterTrigger(id, s, map, true)
+}
+
+// Skip once was pressed for this run. The mark is used up, also when it belongs to a run that never came.
+// Sunrise and sunset move a little from day to day, and a catch-up can be up to ten minutes late.
+def scheduleTakeSkip(s) {
+    if (s?.skipAt == null || s?.trigger?.kind?.toString() == "mode") return false
+    long off = 86400000L
+    try { off = Math.abs(now() - (s.skipAt as long)) } catch (e) {}
+    s.remove("skipAt")
+    return off < 3600000L
 }
 
 def scheduleLogName(id, s) {
@@ -10965,6 +11783,7 @@ def schedulesListForClient(mapIn = null) {
             nextFire: s?.nextFire,
             nextFireHm: s?.nextFire == null ? "" : hubWallHm(s.nextFire),
             nextFireOn: s?.nextFire == null ? "" : hubWallOn(s.nextFire),
+            skipAt: s?.skipAt,
             lastResult: (s?.lastResult instanceof Map) ? s.lastResult : null,
             trigger: s?.trigger,
             action: s?.action,
@@ -11210,6 +12029,8 @@ def schedulesStageOne(Map map, Map s) {
     if (existing?.importKey && !s.importKey) s.importKey = existing.importKey
     if (existing && existing.lastResult instanceof Map) s.lastResult = existing.lastResult
     scheduleStampActive(s, existing)
+    // A skipped run stays skipped after a new name or action, but not after a new time.
+    if (existing?.skipAt != null && s.enabled == true && existing.trigger == s.trigger) s.skipAt = existing.skipAt
     map[id] = s
     def cycleErr = schedulesModeCycleError(map)
     if (cycleErr) {
@@ -11314,6 +12135,7 @@ def schedulesToggle() {
     def priorJson = state.schedulesJson
     s.enabled = (s.enabled != true)
     if (s.enabled == true) s.activeFrom = now()
+    s.remove("skipAt")
     map[id] = s
     def cycleErr = schedulesModeCycleError(map)
     if (cycleErr) {
@@ -11337,6 +12159,27 @@ def schedulesToggle() {
     out << ",\"schedules\":" << groovy.json.JsonOutput.toJson(schedulesListForClient())
     out << "}"
     return renderJsonNoStore( withAuthJson(out.toString()), 200)
+}
+
+// Skips the next run only, or takes that back. body: {id, skip}
+def schedulesSkip() {
+    if (phoneLinked()) return phoneProxy("/schedules/skip", true)
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    if (!guardSchedulerEnabled()) return
+    def body = parseRequestJson()
+    def id = body?.id?.toString()?.trim()
+    if (!id) return renderJsonNoStore('{"ok":false,"error":"missing id"}', 400)
+    def parsed = parseSchedulesMapResult()
+    if (parsed.ok != true) return renderSchedulesStoreError(parsed)
+    def map = parsed.map instanceof Map ? parsed.map : [:]
+    def s = map[id]
+    if (!s) return renderJsonNoStore('{"ok":false,"error":"not found"}', 404)
+    if (body.skip == true) {
+        if (s.enabled != true || s.nextFire == null) return renderJsonNoStore('{"ok":false,"error":"This schedule has no next run to skip"}', 422)
+        s.skipAt = s.nextFire
+    } else s.remove("skipAt")
+    saveSchedulesMap(map)
+    return renderJsonNoStore(withAuthJson(groovy.json.JsonOutput.toJson([ok: true, id: id, schedules: schedulesListForClient(map)])), 200)
 }
 
 def schedulesTest() {

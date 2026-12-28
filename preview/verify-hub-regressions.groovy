@@ -41,6 +41,7 @@ class RegLocation {
 class RegApp {
     def id = 1
     void updateSetting(String name, Map m) { RegHub.settings[name] = m }
+    def getRooms() { [[id: 3, name: "Den"]] }
     void removeSetting(String name) { RegHub.settings.remove(name) }
 }
 
@@ -55,6 +56,7 @@ class RegHub {
     static Map state = [:]
     static Map settings = [:]
     static List jobs = []
+    static List subs = []
     static Closure web = null
     static List requests = []
     static List asked = []
@@ -69,7 +71,7 @@ class RegHub {
     static Closure makeChild = null
     static void reset() {
         files = [:]; children = []; childCode = true
-        state = [:]; settings = [:]; jobs = []; web = null; requests = []; asked = []; body = null; rendered = null; params = [:]
+        state = [:]; settings = [:]; jobs = []; subs = []; web = null; requests = []; asked = []; body = null; rendered = null; params = [:]
         location = new RegLocation()
     }
 }
@@ -90,7 +92,7 @@ abstract class RegScript extends Script {
     def schedule(Object... a) {}
     def runEvery5Minutes(Object... a) {}
     def runOnce(Object when, Object handler, Object opts = null) { RegHub.jobs << [at: when.time, handler: handler] }
-    def runIn(Object... a) {}
+    def runIn(Object... a) { RegHub.jobs << [at: RegHub.clock + (a[0] as long) * 1000L, handler: a[1]] }
     def runInMillis(Object... a) { RegHub.jobs << [at: RegHub.clock + (a[0] as long), handler: a[1], data: a.size() > 2 ? a[2].data : null] }
     def getChildApps() { RegHub.children }
     def addChildApp(String namespace, String name, String label) {
@@ -104,9 +106,9 @@ abstract class RegScript extends Script {
     def getFullLocalApiServerUrl() { "http://192.168.0.2/apps/api/1" }
     def deleteHubFile(String name) { RegHub.files.remove(name) }
     def pauseExecution(long ms) {}
-    def unschedule(Object... a) { RegHub.jobs = [] }
-    def subscribe(Object... a) {}
-    def unsubscribe(Object... a) {}
+    def unschedule(Object... a) { RegHub.jobs = a ? RegHub.jobs.findAll { it.handler != a[0] } : [] }
+    def subscribe(Object... a) { RegHub.subs << [device: a[0], name: a[1]] }
+    def unsubscribe(Object... a) { RegHub.subs = [] }
     def getSunriseAndSunset(Map m) { RegHub.sun ?: [sunrise: null, sunset: null] }
     def reach(String verb, Map m, Closure c) {
         RegHub.requests << [verb: verb] + m
@@ -695,6 +697,287 @@ check(RegHub.rendered.status == 503 && RegHub.state.announceError && !get("annou
 RegHub.settings.dashboardPasswordEnabled = true
 RegHub.settings.dashboardPassword = "secret"
 ["announceGet", "announcePart", "announcePlay", "announceStatus", "announceStop"].each { act -> get(act); check(RegHub.rendered.status == 401, act + " asks for the dashboard password") }
+
+// --- Just for now: a change that ends by itself ---
+// Does what it is told a moment later and reports it, like a real device.
+class JfnDevice extends RegDevice {
+    static def app = null
+    String roomName = "Den"
+    boolean dead = false
+    String getRoomName() { roomName }
+    boolean hasCapability(String c) { c == "SwitchLevel" ? attrs.containsKey("level") : super.hasCapability(c) }
+    boolean hasCommand(String c) { !(c in ["setLevel"]) || attrs.containsKey("level") }
+    void report(String name, value) {
+        attrs[name] = value
+        if (RegHub.subs.any { it.device.is(this) && it.name == name }) app.jfnEvent([deviceId: id, name: name, value: value])
+    }
+    def act(String what, Map next) { calls << what; if (!dead) next.each { k, v -> report(k, v) } }
+    def on() { act("on", [switch: "on"]) }
+    def off() { act("off", [switch: "off"]) }
+    def setLevel(v) { act("level " + v, [level: v, switch: v > 0 ? "on" : "off"]) }
+    def setSpeed(v) { act("speed " + v, [speed: v, switch: v == "off" ? "off" : "on"]) }
+    def lock() { act("lock", [lock: "locked"]) }
+    def unlock() { act("unlock", [lock: "unlocked"]) }
+    def open() { act("open", attrs.containsKey("door") ? [door: "open"] : [windowShade: "open", position: 100]) }
+    def close() { act("close", attrs.containsKey("door") ? [door: "closed"] : [windowShade: "closed", position: 0]) }
+    def setPosition(v) { act("position " + v, [position: v, windowShade: v == 0 ? "closed" : v == 100 ? "open" : "partially open"]) }
+    def setHeatingSetpoint(v) { act("heat " + v, [heatingSetpoint: v]) }
+    def setCoolingSetpoint(v) { act("cool " + v, [coolingSetpoint: v]) }
+}
+def jfn = [:]
+def startJfn = { String at ->
+    startMain(at)
+    JfnDevice.app = main
+    RegHub.state.accessToken = "t"
+    jfn = [
+        porch: new JfnDevice(id: 101, displayName: "Porch", attrs: [switch: "off", level: 60]),
+        sofa: new JfnDevice(id: 102, displayName: "Sofa", attrs: [switch: "on", level: 40]),
+        fan: new JfnDevice(id: 103, displayName: "Fan", attrs: [switch: "on", speed: "low"]),
+        shade: new JfnDevice(id: 104, displayName: "Shade", attrs: [windowShade: "partially open", position: 30]),
+        heat: new JfnDevice(id: 105, displayName: "Hall", attrs: [thermostatMode: "heat", heatingSetpoint: 68.5, coolingSetpoint: 77]),
+        door: new JfnDevice(id: 106, displayName: "Front", attrs: [lock: "locked"]),
+        contact: new JfnDevice(id: 107, displayName: "Front contact", attrs: [contact: "closed"]),
+        garage: new JfnDevice(id: 108, displayName: "Garage", attrs: [door: "closed"]),
+        plug: new JfnDevice(id: 109, displayName: "Plug", attrs: [switch: "off"]),
+        side: new JfnDevice(id: 110, displayName: "Side", attrs: [lock: "locked"]),
+    ]
+    RegHub.settings.putAll([lights: [jfn.porch, jfn.sofa], outletSwitches: [jfn.plug], ceilingFans: [jfn.fan], windowShades: [jfn.shade], thermostats: [jfn.heat],
+        locks: [jfn.door, jfn.side], garageDoors: [jfn.garage], jfnDoor_106: jfn.contact])
+}
+// Lets time pass, and runs what is due on the way.
+def until = { String at ->
+    long end = ms(at)
+    while (true) {
+        def job = RegHub.jobs.findAll { it.at <= end && it.handler in ["jfnTick", "jfnShared", "lightCommandNextStep", "scheduledJobHandler"] }.min { it.at }
+        if (!job) break
+        RegHub.jobs.remove(job)
+        RegHub.clock = Math.max(RegHub.clock, job.at as long)
+        if (job.handler == "scheduledJobHandler") main.scheduledJobHandler([id: job.id])
+        else main."${job.handler}"()
+    }
+    RegHub.clock = end
+}
+def ask = { Map body -> post("jfnPost", body) }
+def items = { main.jfnList().findAll { it.phase != "back" } }
+def MIN = 60000L
+
+startJfn("2026-12-28 19:00")
+def firstAsk = ask([do: "start", kind: "light", id: 101, set: "on", ms: 30 * MIN])
+check(firstAsk.ok && firstAsk.jfn.items.size() == 1 && firstAsk.jfn.items[0].kind == "light" && jfn.porch.calls == ["on"], "a light goes on for half an hour")
+until("2026-12-28 19:29")
+check(jfn.porch.attrs.switch == "on", "it is still on a minute before")
+until("2026-12-28 19:31")
+check(jfn.porch.attrs.switch == "off" && !items() && !RegHub.state.jfnJson && !RegHub.subs, "then it goes off, and nothing is left behind")
+ask([do: "start", kind: "light", id: 102, set: "off", ms: 30 * MIN])
+until("2026-12-28 20:10")
+check(jfn.sofa.attrs == [switch: "on", level: 40], "a light that was off for a while comes back as bright as it was")
+check(!ask([do: "start", kind: "light", id: 101, set: "off", ms: 30 * MIN]).ok, "a light that is off cannot go off for a while")
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 30 * MIN])
+RegHub.clock += 5000L; jfn.porch.report("level", 20)
+check(items().size() == 1, "another brightness keeps the time")
+jfn.porch.report("switch", "off")
+check(!items(), "a light that somebody turns off is left alone")
+jfn.porch.attrs.switch = "on"; until("2026-12-28 21:00")
+check(jfn.porch.attrs.switch == "on", "also when its time comes")
+
+startJfn("2026-12-28 19:00")
+ask([do: "start", kind: "fan", id: 103, set: "off", ms: 10 * MIN])
+ask([do: "start", kind: "shade", id: 104, set: "closed", ms: 10 * MIN])
+ask([do: "start", kind: "tstat", id: 105, temp: 72, ms: 10 * MIN])
+ask([do: "start", kind: "outlet", id: 109, set: "on", ms: 10 * MIN])
+check(items().size() == 4 && jfn.heat.attrs.heatingSetpoint == 72 && jfn.shade.attrs.position == 0, "a fan, a shade, a thermostat and an outlet together")
+def wake = RegHub.jobs.findAll { it.handler == "jfnTick" }
+check(wake.size() == 1, "with one job for all of them")
+until("2026-12-28 19:12")
+check(jfn.fan.attrs.speed == "low" && jfn.shade.attrs.position == 30 && jfn.heat.attrs.heatingSetpoint == 68.5 && jfn.plug.attrs.switch == "off" && !items(), "each goes back to exactly what it was")
+ask([do: "start", kind: "tstat", id: 105, temp: 73, ms: 30 * MIN])
+def key = items()[0].key
+ask([do: "change", key: key, temp: 74, ms: 60 * MIN])
+until("2026-12-28 20:00")
+check(jfn.heat.attrs.heatingSetpoint == 74, "a changed time counts from then")
+until("2026-12-28 20:20")
+check(jfn.heat.attrs.heatingSetpoint == 68.5, "and it still goes back to the first setting")
+ask([do: "start", kind: "tstat", id: 105, temp: 73, ms: 30 * MIN])
+RegHub.clock += 90000L; jfn.heat.report("thermostatMode", "off")
+check(!items(), "a thermostat that is switched off stays off")
+check(ask([do: "start", kind: "tstat", id: 105, temp: 73, ms: 30 * MIN]).error == "Choose Heat or Cool first", "and says what it needs")
+
+// Locks
+startJfn("2026-12-28 19:00")
+RegHub.settings.unlockPinEnabled = true; RegHub.settings.unlockPin = "2468"
+check(ask([do: "start", kind: "lock", id: 110, set: "open", ms: 10 * MIN]).error == "wrong pin" && RegHub.rendered.status == 403 && !jfn.side.calls, "unlocking for a while asks for the PIN")
+check(!ask([do: "start", kind: "lock", id: 110, set: "open", ms: 120 * MIN, pin: "2468"]).ok && !ask([do: "start", kind: "lock", id: 110, set: "open", until: "bed", pin: "2468"]).ok && !jfn.side.calls, "a lock stays open an hour at most")
+ask([do: "start", kind: "lock", id: 110, set: "open", ms: 10 * MIN, pin: "2468"])
+key = items()[0].key
+check(ask([do: "change", key: key, ms: 20 * MIN]).error == "wrong pin" && ask([do: "change", key: key, ms: 5 * MIN]).ok, "more time needs the PIN again, less does not")
+until("2026-12-28 19:06")
+check(jfn.side.attrs.lock == "locked" && jfn.side.calls == ["unlock", "lock"], "it locks when the time is up")
+check(!ask([do: "start", kind: "lock", id: 110, set: "open", entry: true, pin: "2468"]).ok, "one entry needs a door sensor")
+ask([do: "start", kind: "lock", id: 106, set: "open", entry: true, pin: "2468"])
+until("2026-12-28 19:08"); jfn.contact.report("contact", "open")
+until("2026-12-28 19:20")
+check(jfn.door.attrs.lock == "unlocked", "one entry never locks while the door is open")
+jfn.contact.report("contact", "closed")
+RegHub.clock += 4000L; until("2026-12-28 19:21")
+check(jfn.door.attrs.lock == "locked" && !items(), "and locks once it has closed")
+ask([do: "start", kind: "lock", id: 106, set: "open", entry: true, pin: "2468"])
+until("2026-12-28 19:32")
+check(jfn.door.attrs.lock == "locked", "if nobody comes, it locks after ten minutes")
+ask([do: "start", kind: "lock", id: 106, set: "open", ms: 5 * MIN, pin: "2468"])
+jfn.contact.report("contact", "open"); until("2026-12-28 19:50")
+check(jfn.door.attrs.lock == "unlocked" && items()[0].phase == "door", "with a set time it waits for an open door too")
+main.updated()
+check(items()[0].phase == "door", "also after the hub restarts")
+jfn.contact.attrs.contact = "closed"; main.hubSystemStart(null); until("2026-12-28 19:51")
+check(jfn.door.attrs.lock == "locked", "and a door that closed meanwhile is locked")
+ask([do: "start", kind: "lock", id: 110, set: "open", ms: 5 * MIN, pin: "2468"])
+RegHub.clock += 60000L; jfn.side.report("lock", "locked")
+check(!items(), "a lock that is locked early leaves the list")
+ask([do: "start", kind: "lock", id: 110, set: "open", ms: 5 * MIN, pin: "2468"])
+jfn.side.calls.clear(); jfn.side.dead = true
+until("2026-12-28 20:10")
+check(jfn.side.calls == ["lock", "lock"] && main.parseNotificationsState()*.text == ["Side did not lock. Please check it."] && !main.jfnList(), "a lock that does not answer is tried twice, then it says so")
+
+startJfn("2026-12-28 19:00")
+ask([do: "start", kind: "lock", id: 106, set: "open", ms: 10 * MIN]); jfn.contact.report("contact", "open")
+ask([do: "end", key: items()[0].key])
+check(jfn.door.calls == ["unlock"] && items()[0].phase == "door", "Lock now waits for an open door")
+ask([do: "all"]); until("2026-12-28 19:40")
+check(jfn.door.calls == ["unlock"] && items()[0].phase == "door", "and so does putting everything back")
+jfn.contact.report("contact", "closed"); until("2026-12-28 19:41")
+check(jfn.door.attrs.lock == "locked" && !items(), "then it locks")
+ask([do: "start", kind: "lock", id: 106, set: "open", ms: 5 * MIN]); jfn.door.calls.clear(); jfn.door.dead = true
+until("2026-12-28 19:46"); RegHub.clock += 5000L; jfn.contact.attrs.contact = "open"; until("2026-12-28 20:00")
+check(jfn.door.calls == ["lock"] && items()[0].phase == "door", "a second try does not lock an open door either")
+
+// Garage doors
+startJfn("2026-12-28 19:00")
+ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN])
+until("2026-12-28 19:30")
+check(jfn.garage.calls == ["open"] && items()[0].phase == "ask" && main.parseNotificationsState()*.text == ["Garage is still open."], "a garage door only reminds")
+ask([do: "change", key: items()[0].key, ms: 15 * MIN])
+check(!main.parseNotificationsState() && !items()[0].phase, "more time takes the reminder away")
+until("2026-12-28 19:50"); jfn.garage.close()
+check(!items() && !main.parseNotificationsState(), "and so does closing it")
+RegHub.settings.jfnGarage_108 = "close"; jfn.garage.calls.clear()
+ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN]); until("2026-12-28 20:05")
+check(jfn.garage.calls == ["open"] && items()[0].phase == "ask", "closing by itself needs the opener confirmed")
+ask([do: "end", key: items()[0].key])
+check(jfn.garage.attrs.door == "closed" && !items(), "Close it closes it")
+RegHub.settings.jfnGarageOk_108 = true; jfn.garage.calls.clear()
+ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN]); until("2026-12-28 20:20")
+check(jfn.garage.calls == ["open", "close"] && !items(), "then it closes by itself")
+jfn.garage.calls.clear()
+ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN]); jfn.garage.dead = true; until("2026-12-28 20:40")
+check(jfn.garage.calls == ["open", "close"] && main.parseNotificationsState()*.text == ["Garage did not close. Please check it."], "it is never told to close twice")
+jfn.garage.dead = false; jfn.garage.calls.clear()
+ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN])
+RegHub.jobs = []; RegHub.clock += 40 * MIN; main.hubSystemStart(null); until("2026-12-28 21:40")
+check(!jfn.garage.calls.contains("close") && items()[0].phase == "ask", "after the hub was off it reminds instead of closing")
+
+// Rooms
+def roomStart = { String set, long minutes -> ask([do: "start", kind: "room", id: 3, set: set, ms: minutes * MIN]) }
+startJfn("2026-12-28 19:00")
+check(roomStart("off", 30).jfn.items[0].then == "was" && jfn.sofa.attrs.switch == "off", "a room goes off for a while")
+until("2026-12-28 19:31")
+check(jfn.porch.attrs.switch == "off" && jfn.sofa.attrs == [switch: "on", level: 40], "and each light goes back to how it was")
+roomStart("on", 30); until("2026-12-28 19:32")
+check(jfn.porch.attrs.switch == "on", "a room goes on for a while")
+jfn.porch.report("switch", "off"); jfn.porch.attrs.switch = "on"; until("2026-12-28 20:10")
+check(jfn.porch.attrs.switch == "on" && jfn.sofa.attrs.switch == "on", "a light that somebody changed meanwhile is left alone")
+check(roomStart("on", 30).jfn.items[0].then == "off", "a room that is all on goes off afterwards"); until("2026-12-28 20:50")
+check([jfn.porch, jfn.sofa].every { it.attrs.switch == "off" }, "all of it")
+check(roomStart("off", 30).jfn.items[0].then == "on", "and one that is all off goes on"); until("2026-12-28 21:30")
+check([jfn.porch, jfn.sofa].every { it.attrs.switch == "on" }, "all of it")
+jfn.porch.off(); ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]); jfn.sofa.off(); roomStart("on", 10)
+check(items().size() == 1, "a room takes over its lights"); until("2026-12-28 21:45")
+check(jfn.porch.attrs.switch == "off", "and still knows how they were before")
+
+startJfn("2026-12-28 19:00")
+roomStart("off", 60); until("2026-12-28 19:05")
+ask([do: "start", kind: "light", id: 102, set: "on", ms: 10 * MIN])
+check(items().size() == 2 && items()[0].lights*.id == ["101", "102"], "a light of a room can have a time of its own"); until("2026-12-28 19:20")
+check(jfn.sofa.attrs.switch == "off" && items().size() == 1, "after that it is like the room again"); until("2026-12-28 20:05")
+check(jfn.sofa.attrs == [switch: "on", level: 40] && !items(), "and with the room it goes back to how it was")
+roomStart("off", 10); until("2026-12-28 20:06")
+ask([do: "start", kind: "light", id: 102, set: "on", ms: 60 * MIN]); jfn.sofa.calls.clear(); until("2026-12-28 20:30")
+check(!jfn.sofa.calls && items().size() == 1 && items()[0].back.s == 1, "a room that ends first leaves such a light its time")
+ask([do: "keep", key: items()[0].key]); jfn.sofa.attrs.level = 40
+roomStart("off", 10); ask([do: "start", kind: "light", id: 102, set: "on", ms: 60 * MIN]); ask([do: "all"])
+check(!items() && jfn.sofa.attrs == [switch: "on", level: 40] && !main.jfnList(), "everything back ends both")
+
+// A tap right after the start
+startJfn("2026-12-28 19:00")
+def tap = { devId, String c, v = null -> main.executeOneCmd(devId, c, v, null) }
+ask([do: "start", kind: "tstat", id: 105, temp: 72, ms: 60 * MIN]); RegHub.clock += 5000L; tap(105, "setHeat", 75)
+check(!items(), "a setpoint chosen seconds later stays"); until("2026-12-28 20:30")
+check(jfn.heat.attrs.heatingSetpoint == 75, "also when the time would have been up")
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]); tap(101, "setLevel", 30)
+check(items().size() == 1, "dimming it keeps the time")
+tap(101, "off"); check(!items(), "turning it off at once ends it")
+check(ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]).ok && jfn.porch.attrs.switch == "on" && !ask([do: "start", kind: "light", id: 101, set: "off", ms: 5 * MIN]).ok, "a tablet that is behind cannot turn a running time around")
+jfn.porch.attrs.switch = "off"; until("2026-12-28 20:40"); ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN])
+check(jfn.porch.attrs.switch == "on" && items().size() == 1, "one whose change was missed starts again")
+roomStart("on", 60); RegHub.body = [cmd: "off", scope: "room", roomId: 3]; main.lightsBulk()
+check(!items(), "a room that is switched off at once is left alone")
+
+// Bedtime and morning
+startJfn("2026-12-28 19:00")
+ask([do: "start", kind: "light", id: 101, set: "on", until: "bed"])
+check(items()[0].end == ms("2026-12-28 22:30"), "bedtime is half past ten at first")
+ask([do: "times", bed: "23:15", morning: "06:40"])
+check(items()[0].end == ms("2026-12-28 23:15"), "what runs until bedtime moves with it")
+ask([do: "times", bed: "18:00", morning: "06:40"])
+check(items()[0].end == ms("2026-12-28 23:15"), "but not to a time that has passed")
+check(!ask([do: "times", bed: "25:00", morning: "06:40"]).ok, "a time that does not exist is refused")
+ask([do: "start", kind: "outlet", id: 109, set: "on", until: "morning"])
+check(items()[1].end == ms("2026-12-29 06:40"), "morning is tomorrow")
+ask([do: "all"])
+check(!items() && jfn.porch.attrs.switch == "off" && jfn.plug.attrs.switch == "off", "everything can go back at once")
+
+// Schedules
+def nightly = { String called, String time, Map action ->
+    RegHub.body = [name: called, enabled: true, trigger: [kind: "daily", when: "clock", time: time], action: action]
+    main.schedulesSave(); reply().id
+}
+def planned = { String planId -> main.parseSchedulesMapResult().map[planId] }
+startJfn("2026-12-28 19:00")
+def night = nightly("Night", "22:00", [target: "lights", states: [[id: 101, on: true, level: 80]]])
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 300 * MIN]); roomStart("off", 300)
+until("2026-12-28 22:00"); main.scheduledJobHandler([id: night])
+check(items().size() == 1 && items()[0].lights*.id == ["102"], "a schedule takes over the light it sets, and only that one")
+until("2026-12-29 00:10")
+check(jfn.porch.attrs == [switch: "on", level: 80] && jfn.sofa.attrs.switch == "on", "which stays the way the schedule set it")
+startJfn("2026-12-28 19:00")
+night = nightly("Night", "22:00", [target: "lights", states: [[id: 101, on: true, level: 80]]])
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 240 * MIN])
+check(post("schedulesSkip", [id: night, skip: true]).schedules[0].skipAt == planned(night).nextFire, "the next run of a schedule can be skipped")
+until("2026-12-28 22:00"); jfn.porch.calls.clear(); main.scheduledJobHandler([id: night])
+check(!jfn.porch.calls && planned(night).skipAt == null && planned(night).lastResult.skipped == "once" && planned(night).nextFire == ms("2026-12-29 22:00"), "it does nothing once, and the next one is planned")
+until("2026-12-28 23:01")
+check(jfn.porch.attrs == [switch: "on", level: 80] && !items(), "afterwards the light goes to what the skipped schedule would have set")
+RegHub.clock = ms("2026-12-29 22:00"); jfn.porch.calls.clear(); main.scheduledJobHandler([id: night])
+check(!jfn.porch.calls.isEmpty(), "the next evening it runs again")
+post("schedulesSkip", [id: night, skip: true]); post("schedulesSkip", [id: night, skip: false])
+check(planned(night).skipAt == null, "a skip can be taken back")
+post("schedulesSkip", [id: night, skip: true]); post("schedulesToggle", [id: night])
+check(planned(night).skipAt == null && !post("schedulesSkip", [id: night, skip: true]).ok, "a schedule that is off has nothing to skip")
+
+// Schedules shared with the phone dashboard
+startJfn("2026-12-28 19:00")
+RegHub.state.phoneLink = [id: "77", token: "t"]
+def shared = [id: "p1", name: "Night", enabled: true, nextFire: ms("2026-12-28 22:00"), action: [target: "lights", states: [[id: 101, on: true, level: 80]]]]
+RegHub.web = { m, verb -> [status: 200, data: [text: toJson([ok: true, schedules: [shared]])]] }
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 240 * MIN])
+until("2026-12-28 21:59")
+check(items().size() == 1, "before a shared schedule runs nothing changes")
+shared.lastFired = shared.nextFire; shared.nextFire = ms("2026-12-29 22:00")
+until("2026-12-28 22:01")
+check(!items(), "a shared schedule takes over as well")
+
+RegHub.settings.dashboardPasswordEnabled = true
+RegHub.settings.dashboardPassword = "secret"
+["jfnPost", "schedulesSkip"].each { act -> if (act == "schedulesSkip") RegHub.state.remove("phoneLink"); post(act, [do: "all"]); check(RegHub.rendered.status == 401, act + " asks for the dashboard password") }
 
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"

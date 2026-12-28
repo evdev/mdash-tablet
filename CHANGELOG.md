@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0
+
+- **Just for now:** Hold a button, slide right for longer, and let go. The light, outlet, fan, blind, thermostat or whole room changes for that long and then goes back by itself. The hub keeps the time, so it works with the tablet asleep. If someone changes the device meanwhile, their change stays.
+- **Just for now, how long:** From 5 minutes to 4 hours, until bedtime or until morning. Set both times under **Menu → Bedtime and morning**.
+- **Just for now, locks:** A lock locks again after up to an hour. With a door sensor chosen in the Hubitat app under **Locks & garage**, it can stay unlocked for one entry, and it never locks while the door is open.
+- **Just for now, garage doors:** When the time is up you get a reminder with a button to close the door. A door closes by itself only if you choose that for it in the Hubitat app.
+- **The coming hours:** While something is temporary, a bar shows what, and for how long. Open it to see the evening with your schedules, drag an end, or put everything back.
+- **Skip a schedule once:** In the Scheduler, in the coming hours, or where a schedule would change what you are setting. Schedules shared from the phone dashboard cannot be skipped yet.
+- **Rooms:** Saving and restoring a room's lights moved from sliding its buttons to the panel that opens when you hold one.
+- **Fix:** Pressing Lock or Unlock while the lock was still moving did nothing. The press is now remembered and goes out when the lock is done.
+- **Fix:** Messages such as "Wrong PIN" could disappear before anyone read them. They now stay for two seconds.
+- **Menu:** One short list in place of the long one: Screensaver, Theme, Sounds and vibration, Connection and Reorder side menu. Each row says how it is set now, and buttons are larger. Sounds and the connection have pages of their own, one tap away.
+- **Menu:** Screensaver is one row. Press it to design the screensaver, or **Show now** to start it.
+- **Menu:** Connection says whether you are on the local or the cloud link, and switches between them.
+
 ## 0.7.1
 
 - **Google Calendar:** One date of a repeating event that you declined stays out, also when the event was made in another time zone than your hub's. It could still show.
