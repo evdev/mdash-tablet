@@ -3622,6 +3622,7 @@ def executeOneCmd(id, c, v, pin) {
         } else {
             runAudioCmd(mp, c, v)
         }
+        jfnTold([id], c, v)
         return [ok: true]
     } catch (e) {
         logCmdFailure(targetDev, c, v, e.message ?: e.toString())
@@ -4373,6 +4374,7 @@ def lightsBulkFromParams(body) {
     }
     def scopeDevices = lightsInScope(parsed.scope, parsed.roomId)
     def steps = buildBulkSteps(cmd, scopeDevices)
+    jfnTold(scopeDevices.collect { it.id }, cmd)
     def result = enqueueLightCommandJob("bulk", steps, [scope: parsed.scope, cmd: cmd, roomId: parsed.roomId], scopeDevices.collect { it.id })
     return renderAsyncEnqueueResult(result, [cmd: cmd, scope: parsed.scope])
 }
@@ -9767,12 +9769,53 @@ def jfnForget(List list, Map x) {
     persistNotificationsState(parseNotificationsState().findAll { it.id != x.note })
 }
 
-// A light that somebody changes, or a schedule sets, is no longer the room's to put back.
+// A light that somebody wants to keep as it is, is no longer the room's to put back.
 def jfnLeaveRoom(List list, lightId) {
     for (x in list.findAll { it.kind == "room" }) {
         x.lights = x.lights.findAll { it.id?.toString() != lightId?.toString() }
         if (!x.lights) jfnForget(list, x)
     }
+}
+
+// A tap on a dashboard. It counts at once, also in the first moments, when jfnEvent does not listen yet.
+def jfnTold(ids, c, v = null) {
+    if (!state.jfnJson) return
+    try {
+        def on = c == "setLevel" && isNumberLike(v) ? ((v as double) > 0d ? "on" : "off") : c
+        def list = jfnList()
+        def before = groovy.json.JsonOutput.toJson(list)
+        def own = ids.collect { it.toString() }
+        for (x in list.collect()) {
+            def says = null // the attribute and value that this command leads to
+            switch (x.kind) {
+                case "shade":
+                    if (c in ["open", "close"]) says = ["windowShade", c == "open" ? "open" : "closed"]
+                    else if (c == "setPosition" && isNumberLike(v)) says = ["windowShade", (v as double) > 0d ? "partially open" : "closed"]
+                    break
+                case "garage": if (c in ["open", "close"]) says = ["door", c == "open" ? "open" : "closed"]; break
+                case "lock": if (c in ["lock", "unlock"]) says = ["lock", c + "ed"]; break
+                case "tstat":
+                    if (c == "setMode") says = ["thermostatMode", v]
+                    else if (c in ["off", "modeAuto", "modeHeat", "modeCool"]) says = ["thermostatMode", c == "off" ? c : c.substring(4)]
+                    else if (c == "setHeat") says = ["heatingSetpoint", v]
+                    else if (c == "setCool") says = ["coolingSetpoint", v]
+                    break
+                default:
+                    if (x.kind == "fan" && c == "setSpeed") says = ["speed", v]
+                    else if (on in ["on", "off"]) says = ["switch", on]
+            }
+            if (!says) continue
+            if (x.kind == "room") {
+                if (says[1] == x.set) continue
+                x.lights = x.lights.findAll { l -> !(l.id in own) || list.any { it.kind == "light" && it.id == l.id } }
+                if (!x.lights) jfnForget(list, x)
+            } else if (x.id in own) {
+                boolean back = x.phase == "back"
+                if (jfnAgrees(x, back ? jfnBackWant(x) : x.set, back ? x.back?.v : x.temp, says[0], says[1]) == false) jfnForget(list, x)
+            }
+        }
+        if (groovy.json.JsonOutput.toJson(list) != before) jfnSave(list)
+    } catch (e) { log.warn "mDash Tablet: temporary changes after a tap failed: ${e}" }
 }
 
 // ---------- start ----------
@@ -9860,7 +9903,15 @@ def jfnStart(Map body) {
     def want = kind == "tstat" ? "temp" : body.set?.toString()
     def list = jfnList()
     def old = list.find { it.kind == kind && it.id == id && it.phase != "back" }
-    if (old) return jfnChange([key: old.key] + body)
+    boolean slow = false
+    if (old) {
+        // Another tablet can still show how it was before that.
+        if (old.set != want) return [error: "It already has a time"]
+        def dev = kind == "room" || kind == "tstat" ? null : jfnDevice(kind, id)
+        boolean off = dev && jfnAttributes(kind).any { jfnAgrees(old, old.set, null, it, safeCurrent(dev, it)) == false }
+        if (!off) return jfnChange([key: old.key] + body)
+        slow = now() <= (old.quiet as long)
+    }
     def time = jfnEnd(kind, id, body)
     long t = now()
     def x = [key: t, kind: kind, id: id, set: want, start: t, phase: ""]
@@ -9896,9 +9947,8 @@ def jfnStart(Map body) {
         def plan = jfnPlan(kind, d, want, body.temp)
         if (plan.error) return [error: plan.error]
         if (plan.run) jfnCommand(kind, d, plan.run, plan.v)
-        x.back = plan.back
+        x.back = slow ? old.back : plan.back
         if (kind == "tstat") { x.temp = plan.temp; x.mode = plan.mode }
-        if (kind == "light") jfnLeaveRoom(list, id)
         list.findAll { it.kind == kind && it.id == id }.each { jfnForget(list, it) }
     }
     x.quiet = t + jfnQuietMs(kind)
@@ -9949,6 +9999,15 @@ def jfnEndItem(List list, Map x) {
     try {
         if (x.kind == "room") {
             jfnForget(list, x)
+            // A light with a time of its own keeps it, and then goes to how it was before the room.
+            for (l in x.lights.collect()) {
+                def one = list.find { it.kind == "light" && it.id == l.id }
+                if (!one) continue
+                if (one.phase == "back") { jfnForget(list, one); continue }
+                one.back = l.back
+                if (l.as) one.as = l.as
+                x.lights.remove(l)
+            }
             def own = x.lights.findAll { !it.as }
             def map = own.collectEntries { [(it.id): it.back] }
             logControl("just for now", "${jfnName(x)} back")
@@ -10004,14 +10063,28 @@ def jfnFailText(Map x) {
     return "${name} did not go back when its time was up.".toString()
 }
 
+// A lock waits for its door, whatever asks it to lock.
+def jfnWaitDoor(Map x) {
+    if (x.kind != "lock" || !jfnDoorOpen(x.id)) return false
+    x.phase = "door"
+    x.entry = false
+    x.remove("check")
+    x.remove("tries")
+    return true
+}
+
+// Rooms first: a light in one can have a time of its own.
+def jfnInOrder(List list) { return list.findAll { it.kind == "room" } + list.findAll { it.kind != "room" } }
+
 def jfnTick() {
     def list = jfnList()
     long t = now()
-    for (x in list.collect()) {
+    for (x in jfnInOrder(list)) {
         if (x.phase == "back") {
             if ((x.check as long) > t) continue
             if (jfnIsBack(x)) { jfnForget(list, x); continue }
             // A lock gets a second try. A garage door is never closed twice without somebody asking.
+            if (jfnWaitDoor(x)) continue
             if (x.kind == "lock" && !x.tries) {
                 x.tries = 1
                 x.check = t + jfnCheckMs("lock")
@@ -10024,7 +10097,7 @@ def jfnTick() {
             continue
         }
         if (x.phase || (x.end as long) > t + 500L) continue
-        if (x.kind == "lock" && jfnDoorOpen(x.id)) { x.phase = "door"; continue }
+        if (jfnWaitDoor(x)) continue
         if (x.kind == "garage" && safeCurrent(jfnDevice("garage", x.id), "door")?.toString() == "closed") { jfnForget(list, x); continue }
         // After a long pause, such as a hub that was off, somebody should look before the door moves.
         if (x.kind == "garage" && !(jfnGarageCloses(x.id) && t - (x.end as long) < 120000L)) {
@@ -10056,13 +10129,16 @@ def jfnEvent(evt) {
     def name = evt?.name?.toString()
     def before = groovy.json.JsonOutput.toJson(list)
     long t = now()
+    // A light that does what its own time says is not leaving its room.
+    def one = list.find { it.kind == "light" && it.id == id }
+    boolean mine = one && jfnAgrees(one, one.phase == "back" ? jfnBackWant(one) : one.set, null, name, evt.value) != false
     for (x in list.collect()) {
         if (name == "contact") {
             if (x.kind == "lock" && x.phase != "back" && jfnDoorSensor(x.id)?.id?.toString() == id) jfnDoor(x, evt.value?.toString())
             continue
         }
         if (x.kind == "room") {
-            if (t > (x.quiet as long) && x.lights.any { it.id == id } && jfnAgrees(x, x.set, null, name, evt.value) == false) {
+            if (!mine && t > (x.quiet as long) && x.lights.any { it.id == id } && jfnAgrees(x, x.set, null, name, evt.value) == false) {
                 x.lights = x.lights.findAll { it.id != id }
                 if (!x.lights) jfnForget(list, x)
             }
@@ -10071,7 +10147,7 @@ def jfnEvent(evt) {
         if (x.id != id) continue
         if (x.phase == "back") {
             if (jfnAgrees(x, jfnBackWant(x), x.back?.v, name, evt.value)) jfnForget(list, x)
-        } else if (t > (x.quiet as long) && jfnAgrees(x, x.set, x.temp, name, evt.value) == false) {
+        } else if ((t > (x.quiet as long) || name == "thermostatMode") && jfnAgrees(x, x.set, x.temp, name, evt.value) == false) {
             logDbg("just for now — ${jfnName(x)} was changed, so it stays that way")
             jfnForget(list, x)
         }
@@ -10213,15 +10289,17 @@ def jfnFinish(key, boolean keep) {
     def x = list.find { it.key?.toString() == key?.toString() && it.phase != "back" }
     if (!x) return [ok: true]
     if (keep && jfnSecure(x.kind)) return [error: "invalid state"]
-    if (keep) jfnForget(list, x)
-    else jfnEndItem(list, x)
+    if (keep) {
+        jfnForget(list, x)
+        if (x.kind == "light") jfnLeaveRoom(list, x.id)
+    } else if (!jfnWaitDoor(x)) jfnEndItem(list, x)
     jfnSave(list)
     return [ok: true]
 }
 
 def jfnFinishAll() {
     def list = jfnList()
-    for (x in list.findAll { it.phase != "back" }) jfnEndItem(list, x)
+    for (x in jfnInOrder(list)) if (x.phase != "back" && !jfnWaitDoor(x)) jfnEndItem(list, x)
     jfnSave(list)
     return [ok: true]
 }

@@ -10,6 +10,7 @@
 - **Skip a schedule once:** In the Scheduler, in the coming hours, or where a schedule would change what you are setting. Schedules shared from the phone dashboard cannot be skipped yet.
 - **Rooms:** Saving and restoring a room's lights moved from sliding its buttons to the panel that opens when you hold one.
 - **Fix:** Pressing Lock or Unlock while the lock was still moving did nothing. The press is now remembered and goes out when the lock is done.
+- **Fix:** Messages such as "Wrong PIN" could disappear before anyone read them. They now stay for two seconds.
 - **Menu:** One short list in place of the long one: Screensaver, Theme, Sounds and vibration, Connection and Reorder side menu. Each row says how it is set now, and buttons are larger. Sounds and the connection have pages of their own, one tap away.
 - **Menu:** Screensaver is one row. Press it to design the screensaver, or **Show now** to start it.
 - **Menu:** Connection says whether you are on the local or the cloud link, and switches between them.

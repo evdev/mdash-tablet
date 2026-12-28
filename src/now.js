@@ -200,7 +200,7 @@
 
   // ---------- asking the hub ----------
   let sending = 0;
-  const ERRORS = { "pin not configured": "Set unlock PIN in Hubitat app settings", "auth required": "Sign in to the dashboard first" };
+  const ERRORS = { "pin not configured": "Set unlock PIN in Hubitat app settings", "auth required": "Sign in to the dashboard first", "Request failed": "The hub did not answer" };
   async function send(body, quiet) {
     sending++;
     const r = await M.postJsonSilent("now", body);
@@ -292,7 +292,8 @@
     state.items = state.items.filter((x) => x !== it);
     draw();
     void send({ do: "end", key: it.key }).then((r) => {
-      if (r.ok) M.flash(nameOf(it) + " " + (it.kind === "room" ? "are " + then : DONE[it.kind] || (/^(off|on|back|open|closed)/.test(then) ? "is " : "goes to ") + then));
+      const waits = it.kind === "lock" && find("lock", it.id)?.phase === "door";
+      if (r.ok) M.flash(nameOf(it) + " " + (waits ? "locks when the door closes" : it.kind === "room" ? "are " + then : DONE[it.kind] || (/^(off|on|back|open|closed)/.test(then) ? "is " : "goes to ") + then));
     });
   }
   function keep(it) {

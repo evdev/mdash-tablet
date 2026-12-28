@@ -131,6 +131,12 @@ async function rooms() {
   const text = await panel(page).innerText();
   check(text.includes("Save current state") && text.includes("back to how it was"), "a room's lights go back one by one, and their state can be saved from the panel");
   check(await panel(page).locator("button", { hasText: "Restore saved state" }).isDisabled(), "with nothing saved there is nothing to restore");
+  await page.route("**/now", (r) => r.abort());
+  await panel(page).locator(".jfn-go").click();
+  await page.waitForTimeout(900);
+  check((await page.locator("#status").innerText()).includes("The hub did not answer") && !(await card.locator(".jfn-pill").count()) && !(await allIs(0)), "without an answer the card goes back, and a message stays to say so");
+  await page.unroute("**/now");
+  await hold(page, card.locator(".btn-off"));
   await panel(page).locator("button", { hasText: "Save current state" }).click();
   await settle(page);
   check(!!(await data()).snapshots["room:7"], "saving a room's state works");
@@ -157,6 +163,10 @@ async function locks() {
   await page.evaluate(() => globalThis.__MLD.refresh());
   await settle(page);
   check((await row(3001).locator(".jfn-pill").innerText()).includes("locks when it closes"), "while the door is open it waits");
+  await row(3001).locator(".jfn-pill").click();
+  await panel(page).locator("button", { hasText: "Lock now" }).click();
+  await page.waitForTimeout(500);
+  check((await page.locator("#status").innerText()).includes("locks when the door closes") && (await device("locks", 3001)).lk === 0, "Lock now waits for the door too, and says so");
   await hub("preview/now?sensor=2101&v=closed");
   await jump(6000);
   await page.evaluate(() => globalThis.__MLD.refresh());

@@ -5624,6 +5624,7 @@
     STATUS_EL.classList.toggle("status-front", !!front);
     clearTimeout(flash._t);
     flash._t = setTimeout(() => {
+      flash._t = 0;
       setStatus("");
       STATUS_EL.classList.remove("status-front");
     }, 2200);
@@ -14030,7 +14031,7 @@
       updateLocalModeMenuUI();
       render(d);
       retainPost3PendingData(d, schedulerEpoch);
-      setStatus("");
+      if (!flash._t) setStatus(""); // a message stays its time
     } catch (e) {
       stageLayout.lost = Date.now() - stageLayout.heardAt > HUB_LOST_MS;
       setStatus("Cannot reach hub", true);

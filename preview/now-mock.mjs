@@ -39,6 +39,7 @@ export function makeTemporary({ state, applyCmd, lightsInScope, capture, restore
   }
   function putBack(it) {
     const { kind, id, back } = it;
+    if (kind === "lock" && doorOpen(id)) return void Object.assign(it, { phase: "door", entry: false });
     if (kind === "room") for (const l of it.lights) restore(device("light", l.id), l.back);
     else if (kind === "tstat") applyCmd(id, device(kind, id).tm === "cool" ? "setCool" : "setHeat", back.v);
     else if (kind === "shade") back.pos != null ? applyCmd(id, "setPosition", back.pos) : applyCmd(id, "close");
@@ -102,8 +103,7 @@ export function makeTemporary({ state, applyCmd, lightsInScope, capture, restore
         else if (it.phase && !doorOpen(it.id)) Object.assign(it, { phase: "", entry: false, start: now, end: now + 5000 });
       }
       if (it.phase || it.end > now) continue;
-      if (it.kind === "lock" && doorOpen(it.id)) it.phase = "door";
-      else if (it.kind === "garage") {
+      if (it.kind === "garage") {
         it.phase = "ask";
         it.note = "jfn-" + it.key;
         notify({ id: it.note, text: d.n + " is still open.", ts: now });

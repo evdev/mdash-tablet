@@ -838,6 +838,18 @@ jfn.side.calls.clear(); jfn.side.dead = true
 until("2026-12-28 20:10")
 check(jfn.side.calls == ["lock", "lock"] && main.parseNotificationsState()*.text == ["Side did not lock. Please check it."] && !main.jfnList(), "a lock that does not answer is tried twice, then it says so")
 
+startJfn("2026-12-28 19:00")
+ask([do: "start", kind: "lock", id: 106, set: "open", ms: 10 * MIN]); jfn.contact.report("contact", "open")
+ask([do: "end", key: items()[0].key])
+check(jfn.door.calls == ["unlock"] && items()[0].phase == "door", "Lock now waits for an open door")
+ask([do: "all"]); until("2026-12-28 19:40")
+check(jfn.door.calls == ["unlock"] && items()[0].phase == "door", "and so does putting everything back")
+jfn.contact.report("contact", "closed"); until("2026-12-28 19:41")
+check(jfn.door.attrs.lock == "locked" && !items(), "then it locks")
+ask([do: "start", kind: "lock", id: 106, set: "open", ms: 5 * MIN]); jfn.door.calls.clear(); jfn.door.dead = true
+until("2026-12-28 19:46"); RegHub.clock += 5000L; jfn.contact.attrs.contact = "open"; until("2026-12-28 20:00")
+check(jfn.door.calls == ["lock"] && items()[0].phase == "door", "a second try does not lock an open door either")
+
 // Garage doors
 startJfn("2026-12-28 19:00")
 ask([do: "start", kind: "garage", id: 108, set: "open", ms: 10 * MIN])
@@ -880,6 +892,34 @@ check([jfn.porch, jfn.sofa].every { it.attrs.switch == "on" }, "all of it")
 jfn.porch.off(); ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]); jfn.sofa.off(); roomStart("on", 10)
 check(items().size() == 1, "a room takes over its lights"); until("2026-12-28 21:45")
 check(jfn.porch.attrs.switch == "off", "and still knows how they were before")
+
+startJfn("2026-12-28 19:00")
+roomStart("off", 60); until("2026-12-28 19:05")
+ask([do: "start", kind: "light", id: 102, set: "on", ms: 10 * MIN])
+check(items().size() == 2 && items()[0].lights*.id == ["101", "102"], "a light of a room can have a time of its own"); until("2026-12-28 19:20")
+check(jfn.sofa.attrs.switch == "off" && items().size() == 1, "after that it is like the room again"); until("2026-12-28 20:05")
+check(jfn.sofa.attrs == [switch: "on", level: 40] && !items(), "and with the room it goes back to how it was")
+roomStart("off", 10); until("2026-12-28 20:06")
+ask([do: "start", kind: "light", id: 102, set: "on", ms: 60 * MIN]); jfn.sofa.calls.clear(); until("2026-12-28 20:30")
+check(!jfn.sofa.calls && items().size() == 1 && items()[0].back.s == 1, "a room that ends first leaves such a light its time")
+ask([do: "keep", key: items()[0].key]); jfn.sofa.attrs.level = 40
+roomStart("off", 10); ask([do: "start", kind: "light", id: 102, set: "on", ms: 60 * MIN]); ask([do: "all"])
+check(!items() && jfn.sofa.attrs == [switch: "on", level: 40] && !main.jfnList(), "everything back ends both")
+
+// A tap right after the start
+startJfn("2026-12-28 19:00")
+def tap = { devId, String c, v = null -> main.executeOneCmd(devId, c, v, null) }
+ask([do: "start", kind: "tstat", id: 105, temp: 72, ms: 60 * MIN]); RegHub.clock += 5000L; tap(105, "setHeat", 75)
+check(!items(), "a setpoint chosen seconds later stays"); until("2026-12-28 20:30")
+check(jfn.heat.attrs.heatingSetpoint == 75, "also when the time would have been up")
+ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]); tap(101, "setLevel", 30)
+check(items().size() == 1, "dimming it keeps the time")
+tap(101, "off"); check(!items(), "turning it off at once ends it")
+check(ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN]).ok && jfn.porch.attrs.switch == "on" && !ask([do: "start", kind: "light", id: 101, set: "off", ms: 5 * MIN]).ok, "a tablet that is behind cannot turn a running time around")
+jfn.porch.attrs.switch = "off"; until("2026-12-28 20:40"); ask([do: "start", kind: "light", id: 101, set: "on", ms: 60 * MIN])
+check(jfn.porch.attrs.switch == "on" && items().size() == 1, "one whose change was missed starts again")
+roomStart("on", 60); RegHub.body = [cmd: "off", scope: "room", roomId: 3]; main.lightsBulk()
+check(!items(), "a room that is switched off at once is left alone")
 
 // Bedtime and morning
 startJfn("2026-12-28 19:00")
