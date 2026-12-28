@@ -291,6 +291,8 @@
   const ANNOUNCE_KEY = "a:announce";
   // There when it was added from the widget list.
   const CALENDAR_KEY = "a:calendar";
+  // An Android app: its key in the layout is "p:" and its package name.
+  const APP_KEY_RE = /^p:[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
   function favoriteEntryKey(entry) {
     if (!entry) return "";
     if (entry.type === "embed") return embedFavoriteKey(entry.card?.id);
@@ -299,6 +301,7 @@
     if (entry.type === "html") return htmlFavoriteKey(entry.tile?.id);
     if (entry.type === "announce") return ANNOUNCE_KEY;
     if (entry.type === "calendar") return CALENDAR_KEY;
+    if (entry.type === "app") return "p:" + entry.card.id;
     if (entry.dev?.i == null) return "";
     return deviceFavoriteKey(entry.dev.i);
   }
@@ -314,7 +317,7 @@
     for (const raw of layout || []) {
       const s = String(raw || "").trim();
       let key = null;
-      if (s === ANNOUNCE_KEY || s === CALENDAR_KEY || (s.startsWith("d:") && /^\d+$/.test(s.slice(2)))) key = s;
+      if (s === ANNOUNCE_KEY || s === CALENDAR_KEY || APP_KEY_RE.test(s) || (s.startsWith("d:") && /^\d+$/.test(s.slice(2)))) key = s;
       else if (s.startsWith("e:")) {
         let rest = s.slice(2);
         if (rest.startsWith("e_")) rest = rest.slice(2);
@@ -541,18 +544,21 @@
       + "|" + embedCards.map((c) => c.id + ":" + c.size + ":" + c.url).join("|")
       + "|" + timeCards.map((c) => c.id + ":" + c.style + ":" + c.size).join("|")
       + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|")
-      + "|" + (widgetSizes[CALENDAR_KEY] || "");
+      + "|" + (widgetSizes[CALENDAR_KEY] || "")
+      + "|" + JSON.stringify(appCards);
     replaceList(embedCards, nextCards);
     replaceList(timeCards, nextTimeCards);
     replaceList(notificationCards, nextNotificationCards);
     replaceList(favoritesLayout, nextLayout);
     if (d.config.widgetSizes && typeof d.config.widgetSizes === "object") replaceMap(widgetSizes, d.config.widgetSizes);
+    if (d.config.appCards && typeof d.config.appCards === "object") replaceMap(appCards, d.config.appCards);
     syncEmbedStateToMld();
     const nextSig = favoritesLayout.join(",")
       + "|" + embedCards.map((c) => c.id + ":" + c.size + ":" + c.url).join("|")
       + "|" + timeCards.map((c) => c.id + ":" + c.style + ":" + c.size).join("|")
       + "|" + notificationCards.map((c) => c.id + ":" + c.size).join("|")
-      + "|" + (widgetSizes[CALENDAR_KEY] || "");
+      + "|" + (widgetSizes[CALENDAR_KEY] || "")
+      + "|" + JSON.stringify(appCards);
     return prevSig !== nextSig;
   }
 
@@ -684,6 +690,7 @@
   let favoriteSizes = loadFavoriteSizesCache(); // id -> preset string (only non-default entries kept)
   let favoritesReorderSnapshotSizes = null;
   let favoritesReorderSnapshotWidgets = null;
+  let favoritesReorderSnapshotApps = null;
   let embedCards = []; // [{id,title,url,size}]
   let timeCards = []; // [{id,style,size}]
   let notificationCards = []; // [{id,size}]
@@ -749,6 +756,7 @@
   let calendarCount = 0; // calendars connected in the Hubitat app
   let announceReady = false; // speakers for announcements are chosen in the Hubitat app
   const widgetSizes = {}; // {"a:calendar": size}
+  const appCards = {}; // {package: {name, link, size}}
   let hsmPinRequired = false;
   let thermostatsPopupEnabled = false;
   let hiddenTabs = []; // views turned off in the Hubitat app
@@ -7692,6 +7700,10 @@
       } else if (key === CALENDAR_KEY) {
         seen.add(key);
         out.push({ type: "calendar" });
+      } else if (key.startsWith("p:")) {
+        const id = key.slice(2);
+        seen.add(key);
+        out.push({ type: "app", card: { id, name: appCards[id]?.name || id, link: appCards[id]?.link || "", size: appCards[id]?.size } });
       }
     }
     for (const [id, entry] of deviceById) {
@@ -10308,6 +10320,7 @@
     if (entry?.type === "html") return HTML_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "time") return TIME_FAVORITE_SIZE_PROFILE;
     if (entry?.type === "notifications") return NOTIFICATION_FAVORITE_SIZE_PROFILE;
+    if (entry?.type === "app") return { default: "standard", allowed: ["compact", "standard", "wide", "square"] };
     if (entry?.type === "announce") return { default: "full", allowed: ["full"] };
     if (entry?.type === "calendar") return { default: "full", allowed: ["wide", "tall", "full", "viewport"] };
     // Locks keep square/full/tall plus compact toggle tiles (legacy wide/standard → square).
@@ -11526,7 +11539,7 @@
     const sizes = entries.map((e) => {
       const size = resolveFavoriteSize(e);
       const zoom = e?.type === "html" ? normalizeHtmlZoom(e.tile?.zoom) : null;
-      const title = e?.type === "html" ? String(e.tile?.title || "") : "";
+      const title = e?.type === "html" ? String(e.tile?.title || "") : e?.type === "app" ? e.card.name + " " + e.card.link : "";
       return favoriteEntryKey(e) + ":" + size + (zoom != null ? "@" + zoom : "") + (title ? "#" + title : "");
     }).join(",");
     return entries.map((e) => favoriteEntryKey(e)).join(",") + "|" + sizes;
@@ -11572,7 +11585,7 @@
     if (entry?.type === "html") {
       return coerceFavoriteSize(entry, entry.tile?.size);
     }
-    if (entry?.type === "embed" || entry?.type === "time" || entry?.type === "notifications") {
+    if (entry?.type === "embed" || entry?.type === "time" || entry?.type === "notifications" || entry?.type === "app") {
       return coerceFavoriteSize(entry, entry.card?.size);
     }
     if (entry?.type === "calendar") return coerceFavoriteSize(entry, widgetSizes[CALENDAR_KEY]);
@@ -11613,6 +11626,7 @@
     else if (entry.type === "notifications") tile = makeNotificationsFavoriteCard(entry.card);
     else if (entry.type === "announce") tile = postCall("makeAnnounceCard");
     else if (entry.type === "calendar") tile = postCall("makeCalendarCard");
+    else if (entry.type === "app") tile = makeAppCard(entry.card);
     else if (entry.type === "light") tile = makeTile(entry.dev, "favorites");
     else if (entry.type === "outlet") tile = makeOutletTile(entry.dev, "favorites");
     else if (entry.type === "thermostat") tile = makeQuickTstatCard(entry.dev, "favorites");
@@ -11960,6 +11974,7 @@
         : entry.type === "notifications" ? "Notifications"
         : entry.type === "announce" ? "Announce"
         : entry.type === "calendar" ? "Calendar"
+        : entry.type === "app" ? entry.card.name
         : (entry.dev?.n || "")
     ).toLowerCase();
     wrap.classList.toggle("fav-reorder-full", isFullFavoriteSize(size));
@@ -12063,6 +12078,8 @@
       if (idx >= 0) notificationCards[idx] = { ...notificationCards[idx], size };
     } else if (entry.type === "calendar") {
       widgetSizes[CALENDAR_KEY] = size;
+    } else if (entry.type === "app") {
+      appCards[entry.card.id] = { name: entry.card.name, link: entry.card.link, size };
     } else {
       const favId = Number(entry.dev.i);
       if (size === profile.default) delete favoriteSizes[favId];
@@ -12121,6 +12138,8 @@
         ? "Notifications"
       : entry.type === "calendar"
         ? "Calendar"
+      : entry.type === "app"
+        ? entry.card.name
       : (entry.dev?.n || "Favorite");
     const overlay = ce("div", "fav-size-sheet open");
     overlay.setAttribute("role", "dialog");
@@ -12259,6 +12278,7 @@
     favoritesReorderSnapshot = favorites.slice();
     favoritesReorderSnapshotSizes = { ...favoriteSizes };
     favoritesReorderSnapshotWidgets = { ...widgetSizes };
+    favoritesReorderSnapshotApps = { ...appCards };
     favoritesReorderSnapshotLayout = favoritesLayout.slice();
     favoritesReorderSnapshotEmbeds = embedCards.map((c) => ({ ...c }));
     favoritesReorderSnapshotTimes = timeCards.map((c) => ({ ...c }));
@@ -12294,6 +12314,7 @@
     favoritesReorderSnapshot = null;
     favoritesReorderSnapshotSizes = null;
     favoritesReorderSnapshotWidgets = null;
+    favoritesReorderSnapshotApps = null;
     favoritesReorderSnapshotLayout = null;
     favoritesReorderSnapshotEmbeds = null;
     favoritesReorderSnapshotTimes = null;
@@ -12385,6 +12406,7 @@
       timeSizes,
       notificationSizes,
       widgetSizes: { ...widgetSizes },
+      appCards: { ...appCards },
     };
   }
 
@@ -12413,6 +12435,7 @@
     if (favoritesReorderSnapshotSizes) favoriteSizes = { ...favoritesReorderSnapshotSizes };
     else favoriteSizes = {};
     if (favoritesReorderSnapshotWidgets) replaceMap(widgetSizes, favoritesReorderSnapshotWidgets);
+    if (favoritesReorderSnapshotApps) replaceMap(appCards, favoritesReorderSnapshotApps);
     if (favoritesReorderSnapshotLayout) replaceList(favoritesLayout, favoritesReorderSnapshotLayout.slice());
     if (favoritesReorderSnapshotEmbeds) replaceList(embedCards, favoritesReorderSnapshotEmbeds.map((c) => ({ ...c })));
     if (favoritesReorderSnapshotTimes) replaceList(timeCards, favoritesReorderSnapshotTimes.map((c) => ({ ...c })));
@@ -13275,6 +13298,175 @@
     tiles[tiles.length - 1]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
+  // ---------- Android apps ----------
+  // A browser cannot list the apps on a tablet. Chrome opens one by an intent link when the app takes links from
+  // web pages, and shows its Play Store page, which has an Open button, when it does not.
+  const ON_ANDROID = /Android/.test(navigator.userAgent);
+  const COMMON_APPS = [
+    ["YouTube", "com.google.android.youtube", "https://www.youtube.com/"],
+    ["Spotify", "com.spotify.music", "spotify:"],
+    ["Netflix", "com.netflix.mediaclient", "https://www.netflix.com/browse"],
+    ["Google Maps", "com.google.android.apps.maps", "geo:0,0"],
+    ["WhatsApp", "com.whatsapp", "whatsapp://send"],
+    ["Google Photos", "com.google.android.apps.photos", "https://photos.google.com/"],
+  ];
+
+  // The package name in a Play Store link, or typed as it is. Null when there is none.
+  function appIdFrom(text) {
+    const s = String(text || "").trim();
+    const id = s.match(/[?&]id=([A-Za-z0-9_.]+)/)?.[1] || s;
+    return APP_KEY_RE.test("p:" + id) && id.length <= 200 ? id : null;
+  }
+
+  // Null when it is not a link that an app could open.
+  function appLinkFrom(text) {
+    const s = String(text || "").trim();
+    return /^[a-z][a-z0-9+.-]*:[^\s#;]*$/i.test(s) && s.length <= 300 && !/^(javascript|data|intent|file|content|blob|about|market):/i.test(s) ? s : null;
+  }
+
+  function appHref(card) {
+    const link = appLinkFrom(card.link);
+    const colon = link ? link.indexOf(":") : -1;
+    return "intent:" + (link ? link.slice(colon + 1) : "") + "#Intent;" + (link ? "scheme=" + link.slice(0, colon).toLowerCase() + ";" : "")
+      + "package=" + card.id + ";end";
+  }
+
+  function makeAppIcon(name) {
+    const icon = ce("span", "fav-app-icon");
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = (Array.from(name.trim())[0] || "?").toUpperCase();
+    let hue = 0;
+    for (const c of name) hue = (hue * 31 + c.codePointAt(0)) % 360;
+    icon.style.setProperty("--app-hue", hue);
+    return icon;
+  }
+
+  function makeAppCard(card) {
+    const el = ce("article", "fav-app-card");
+    el.dataset.name = card.name.toLowerCase();
+    const open = ce("a", "fav-app-open");
+    open.href = appHref(card);
+    open.draggable = false;
+    open.setAttribute("aria-label", "Open " + card.name);
+    const name = ce("span", "fav-app-name");
+    name.textContent = card.name;
+    open.append(makeAppIcon(card.name), name);
+    open.addEventListener("click", (e) => {
+      hapticTap();
+      if (ON_ANDROID) return;
+      e.preventDefault();
+      flash(card.name + " opens on an Android tablet");
+    });
+    el.append(open, makeFavMenuButton(card.name + " options", [
+      ["Edit", () => openAppEditor(card)],
+      ["Remove", () => removeFavoriteWidget("p:" + card.id, card.name), "danger"],
+    ]));
+    return el;
+  }
+
+  function openAppEditor(card) {
+    const popup = ce("div", "confirm-popup open");
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-modal", "true");
+    popup.setAttribute("aria-labelledby", "fav-app-title");
+    const panel = ce("form", "confirm-panel fav-app-editor");
+    panel.noValidate = true;
+    const heading = ce("h2", "fav-embed-editor-heading");
+    heading.id = "fav-app-title";
+    heading.textContent = card ? "Edit " + card.name : "Add an Android app";
+    const help = ce("p", "fav-embed-editor-help");
+    help.textContent = "In the Play Store, open the app\u2019s page, tap Share and copy the link. Apps that take links from web pages open at once. For the others, the Play Store opens, where you tap Open.";
+    panel.append(heading, help);
+    const field = (label, value, hint) => {
+      const wrap = ce("label", "fav-embed-field");
+      const input = ce("input", "fav-app-input");
+      input.type = "text";
+      input.autocomplete = "off";
+      input.autocapitalize = "off";
+      input.spellcheck = false;
+      input.value = value || "";
+      input.placeholder = hint;
+      wrap.append(label, input);
+      return { wrap, input };
+    };
+    const name = field("Name", card?.name, "Name on the card");
+    name.input.maxLength = 60;
+    const app = field("Play Store link or package name", card?.id, "https://play.google.com/store/apps/details?id=\u2026");
+    const link = field("Link that opens it (optional)", card?.link, "For example spotify:");
+    if (!card) {
+      const common = ce("div", "fav-app-common");
+      for (const [n, id, l] of COMMON_APPS) {
+        if (favoritesLayout.includes("p:" + id)) continue;
+        const btn = ce("button", "fav-app-choice");
+        btn.type = "button";
+        btn.append(makeAppIcon(n), n);
+        btn.addEventListener("click", () => {
+          hapticTap();
+          name.input.value = n; app.input.value = id; link.input.value = l;
+          err.hidden = true;
+        });
+        common.appendChild(btn);
+      }
+      panel.appendChild(common);
+    }
+    const err = ce("p", "fav-embed-editor-error");
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    const actions = ce("div", "confirm-actions");
+    const save = ce("button", "confirm-btn");
+    save.type = "submit";
+    save.textContent = card ? "Save" : "Add";
+    const cancel = ce("button", "ghost-btn confirm-cancel");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    actions.append(save, cancel);
+    panel.append(name.wrap, app.wrap, link.wrap, err, actions);
+    popup.appendChild(panel);
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      popup.remove();
+    };
+    document.addEventListener("keydown", onKey);
+    bindPopupDismiss(popup, panel, cancel, close);
+    const wrong = (what, input) => {
+      err.textContent = what;
+      err.hidden = false;
+      input.focus();
+    };
+    panel.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = name.input.value.trim();
+      const id = appIdFrom(app.input.value);
+      const href = link.input.value.trim();
+      if (!title) return wrong("Give it a name.", name.input);
+      if (!id) return wrong("Paste the app\u2019s Play Store link. It has id= in it.", app.input);
+      if (id !== card?.id && favoritesLayout.includes("p:" + id)) return wrong("That app is already in Favorites.", app.input);
+      if (href && !appLinkFrom(href)) return wrong("The link has to start like spotify: or https:", link.input);
+      save.disabled = true;
+      if (await saveAppCard(card, { id, name: title, link: href })) close();
+      else save.disabled = false;
+    });
+    appendPopup(popup);
+    (card ? name.input : panel.querySelector(".fav-app-choice") || name.input).focus({ preventScroll: true });
+  }
+
+  async function saveAppCard(old, { id, name, link }) {
+    const before = favoritesLayout.slice();
+    const cardsBefore = { ...appCards };
+    const next = old ? before.map((k) => (k === "p:" + old.id ? "p:" + id : k)) : [...before, "p:" + id];
+    appCards[id] = { name, link, size: (old && appCards[old.id]?.size) || "standard" };
+    if (!(await persistFavoriteLayout(next))) {
+      replaceMap(appCards, cardsBefore);
+      return false;
+    }
+    if (viewOn("favorites")) renderFavoritesView();
+    updateQuickNavVisibility();
+    if (!old) showNewFavorite();
+    flash(name + (old ? " saved" : " added"));
+    return true;
+  }
+
   const FAV_WIDGETS = [
     { name: "Google Calendar", about: "Your events by day, week or month, or as a list", svg: CALENDAR_SVG, key: CALENDAR_KEY,
       missing: () => !calendarCount && "Connect your calendar first, in Hubitat: Apps \u2192 mDash Tablet \u2192 Google Calendar", add: () => addFavoriteWidget(CALENDAR_KEY, "Calendar") },
@@ -13285,6 +13477,7 @@
     { name: "Web page", about: "A page or video that gives you an embed link", svg: WIDGET_WEB_SVG, add: () => openEmbedEditor(null) },
     { name: "HTML tile", about: "A tile that a Hubitat device makes, such as Tile Builder", svg: WIDGET_HTML_SVG,
       missing: () => !htmlTiles.length && "Choose the devices first, in Hubitat: Apps \u2192 mDash Tablet \u2192 HTML tiles", add: () => postCall("openHtmlTilePicker") },
+    { name: "Android app", about: "A shortcut to an app on your Android tablet", svg: WIDGET_APP_SVG, add: () => openAppEditor(null) },
   ];
 
   function makeWidgetList(onPick) {

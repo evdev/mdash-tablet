@@ -164,6 +164,11 @@ for a dashboard like this one, so it can stop working. Direct picture addresses 
 **Weather** comes from [Open-Meteo](https://open-meteo.com). If you add a weather widget or a
 text with the outside temperature, or open a thermostat's history, the tablet sends it your hub's location, rounded to about a kilometer. Nothing is sent otherwise.
 
+**Android apps.** In **Favorites → Add a widget → Android app**, paste the link from the app's Play Store
+page (**Share**, then copy), or choose a common app. A browser only opens apps that take links from web
+pages. For the others the Play Store opens, where you tap **Open**. If you know a link that the app
+opens, such as `spotify:`, add it to the card.
+
 **Keeping the screen on** is up to the tablet: raise its display timeout or use a kiosk
 browser. Browsers do not let a page on a local `http` address do it.
 
@@ -183,6 +188,7 @@ npm run verify:calendar  # after a build: repeats, time zones and the calendar o
 npm run verify:widgets   # after a build: adding, removing and resizing the widgets of Favorites (needs Playwright)
 npm run verify:announce  # after a build: recording with a made-up microphone, and both ways to the hub (needs Playwright)
 npm run verify:history  # after a build: which taps open a history and what it says (needs Playwright)
+npm run verify:apps     # after a build: Android apps in Favorites (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)
 ```
 

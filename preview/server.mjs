@@ -437,6 +437,7 @@ function normalizeLayoutKey(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
   if (s === ANNOUNCE_LAYOUT_KEY || s === CALENDAR_LAYOUT_KEY) return s;
+  if (s.startsWith("p:")) return /^p:[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(s) ? s : null;
   if (s.startsWith("d:")) {
     const rest = s.slice(2);
     if (!/^\d+$/.test(rest)) return null;
@@ -585,7 +586,7 @@ function reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null,
     if (!key || seen.has(key)) continue;
     if (key === ANNOUNCE_LAYOUT_KEY) {
       if (!announce.speakers.length || announce.hidden) continue;
-    } else if (key === CALENDAR_LAYOUT_KEY) {
+    } else if (key === CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
       // kept
     } else if (key.startsWith("d:")) {
       if (!validDevices.has(key.slice(2))) continue;
@@ -655,7 +656,7 @@ function replaceDeviceSlotsInLayout(deviceIds) {
   for (const raw of prev) {
     const key = normalizeLayoutKey(raw);
     if (!key) continue;
-    if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY) next.push(key);
+    if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY || key.startsWith("p:")) next.push(key);
     else if (key.startsWith("d:")) {
       if (di < deviceQueue.length) {
         next.push(deviceQueue[di]);
@@ -2646,7 +2647,7 @@ const server = createServer(async (req, res) => {
     for (const raw of body.layout) {
       const key = normalizeLayoutKey(raw);
       if (!key || seen.has(key)) continue;
-      if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY) {
+      if (key === ANNOUNCE_LAYOUT_KEY || key === CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
         seen.add(key);
         nextLayout.push(key);
       } else if (key.startsWith("d:")) {
@@ -2686,6 +2687,9 @@ const server = createServer(async (req, res) => {
       deviceIds = nextDevices;
     }
     let reconciled = reconcileFavoritesLayout(deviceIds, cards, nextLayout, times, notifs);
+    const oldApps = state.config.appCards || {};
+    state.config.appCards = Object.fromEntries(reconciled.filter((k) => k.startsWith("p:")).map((k) => k.slice(2))
+      .map((id) => [id, (body.appCards || {})[id] || oldApps[id] || { name: id, size: "standard" }]));
     if (body.favoriteSizes != null) {
       const validSizes = new Set(["full", "square", "wide", "tall", "standard", "compact"]);
       const idSet = new Set(deviceIds.map(String));
@@ -2817,6 +2821,7 @@ const server = createServer(async (req, res) => {
       htmlZooms: state.config.htmlZooms || {},
       htmlTitles: state.config.htmlTitles || {},
       widgetSizes: state.config.widgetSizes || {},
+      appCards: state.config.appCards || {},
       favoritesLayout: reconciled,
     }));
   }

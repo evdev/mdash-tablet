@@ -71,7 +71,7 @@ async function menuShows(page, card, options) {
 async function addAndMenus() {
   const page = await open();
   await list(page);
-  check((await page.locator(".fav-widget-name").allInnerTexts()).join() === "Google Calendar,Announce,Time,Notifications,Web page,HTML tile", "the list has every widget");
+  check((await page.locator(".fav-widget-name").allInnerTexts()).join() === "Google Calendar,Announce,Time,Notifications,Web page,HTML tile,Android app", "the list has every widget");
   check(await widget(page, "Announce").isDisabled() && (await widget(page, "Announce").innerText()).includes("Already in Favorites"), "one that can only be there once says that it is");
   await widget(page, "Google Calendar").click();
   await page.waitForSelector(".fav-cal-card .cal-event");

@@ -1,4 +1,4 @@
-// mDash Tablet v0.7.1
+// mDash Tablet v0.8.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
@@ -17,7 +17,7 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.7.1"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.8.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
@@ -91,7 +91,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.7.1 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.8.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -1766,7 +1766,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.7.1.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.8.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1920,7 +1920,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.7.1.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.8.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -5373,6 +5373,8 @@ def normalizeEmbedLayoutKey(raw) {
     def s = raw?.toString()?.trim()
     if (!s) return null
     if (s == ANNOUNCE_LAYOUT_KEY || s == CALENDAR_LAYOUT_KEY) return s
+    // An Android app: its package name.
+    if (s.startsWith("p:")) return (s.length() <= 202 && s ==~ /^p:[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/) ? s : null
     if (s.startsWith("d:")) {
         def rest = s.substring(2)
         if (!(rest ==~ /^\d+$/)) return null
@@ -5537,7 +5539,7 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
         if (!key || seen.contains(key)) continue
         if (key == ANNOUNCE_LAYOUT_KEY) {
             if (!announce) continue
-        } else if (key == CALENDAR_LAYOUT_KEY) {
+        } else if (key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             // Stays when no calendar is connected, and then says where to connect one.
         } else if (key.startsWith("d:")) {
             def id = key.substring(2)
@@ -5611,7 +5613,7 @@ def replaceDeviceSlotsInLayout(deviceIds) {
     for (raw in prev) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key) continue
-        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             next << key
         } else if (key.startsWith("d:")) {
             if (di < deviceQueue.size()) {
@@ -5689,8 +5691,39 @@ def calendarCardSize(raw) {
     return ["wide", "tall", "full", "viewport"].contains(size) ? size : "full"
 }
 
+// The Android apps in Favorites: package -> name, link and size. Which ones are there, and where, is in the layout.
+def parseAppCardsState() {
+    if (!state.appCardsJson) return [:]
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.appCardsJson.toString())
+        return parsed instanceof Map ? parsed : [:]
+    } catch (e) {
+        return [:]
+    }
+}
+
+def maxAppCards() { return 60 }
+
+def saveAppCards(layout, sent) {
+    def old = parseAppCardsState()
+    def next = [:]
+    for (key in layout) {
+        if (!key.startsWith("p:")) continue
+        def id = key.substring(2)
+        def card = sent instanceof Map && sent[id] instanceof Map ? sent[id] : old[id]
+        def name = card?.name?.toString()?.replaceAll(/\s+/, " ")?.trim() ?: id
+        def size = card?.size?.toString()
+        if (!["compact", "standard", "wide", "square"].contains(size)) size = "standard"
+        def link = card?.link?.toString()?.trim() ?: ""
+        if (link.length() > 300 || !(link ==~ /(?i)^[a-z][a-z0-9+.-]*:[^\s#;]*$/)) link = ""
+        next[id] = [name: name.length() > 60 ? name.substring(0, 60) : name, link: link, size: size]
+    }
+    if (next) state.appCardsJson = groovy.json.JsonOutput.toJson(next)
+    else state.remove("appCardsJson")
+}
+
 def widgetSizesJsonFragment() {
-    return ",\"widgetSizes\":{" + jsonStr(CALENDAR_LAYOUT_KEY) + ":" + jsonStr(calendarCardSize(state.calendarCardSize)) + "}"
+    return ",\"appCards\":" + groovy.json.JsonOutput.toJson(parseAppCardsState()) + ",\"widgetSizes\":{" + jsonStr(CALENDAR_LAYOUT_KEY) + ":" + jsonStr(calendarCardSize(state.calendarCardSize)) + "}"
 }
 
 def favoritesLayoutJsonFragment() {
@@ -6095,6 +6128,9 @@ def saveFavoritesLayout() {
     if (widgetSizes != null && !(widgetSizes instanceof Map)) {
         return renderJsonNoStore('{"ok":false,"error":"invalid widgetSizes"}', 400)
     }
+    if (layoutIn.count { it?.toString()?.startsWith("p:") } > maxAppCards()) {
+        return renderJsonNoStore("{\"ok\":false,\"error\":\"Favorites can hold ${maxAppCards()} apps\"}", 400)
+    }
     if (body?.announceHidden == true) state.announceHidden = true
     else if (body?.announceHidden == false) state.remove("announceHidden")
     if (widgetSizes != null) state.calendarCardSize = calendarCardSize(widgetSizes[CALENDAR_LAYOUT_KEY])
@@ -6102,7 +6138,7 @@ def saveFavoritesLayout() {
     for (raw in layoutIn) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
-        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             seen.add(key)
             nextLayout << key
         } else if (key.startsWith("d:")) {
@@ -6140,6 +6176,7 @@ def saveFavoritesLayout() {
     // Preserve any omitted devices/embeds/times/notification tiles at the end (deterministic reconcile).
     // HTML tiles are only kept when explicitly present in layoutIn (reconcile does not auto-append them).
     nextLayout = reconcileFavoritesLayout(nextDevices.size() ? nextDevices : deviceIds, cards, nextLayout, true, times, notifs)
+    saveAppCards(nextLayout, body?.appCards)
     if (nextDevices.size()) {
         state.favorites = nextDevices.join(",")
         deviceIds = nextDevices

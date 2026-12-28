@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- **Android apps in Favorites:** Open **Add a widget → Android app** and paste an app's Play Store link, or choose a common app. The card can be moved, resized, edited and removed like the others.
+- A tap opens the app if it takes links from web pages. Otherwise its Play Store page opens, where you tap **Open**. Browsers do not let a web page do more, list the installed apps, or be the home screen.
+
 ## 0.7.1
 
 - **Google Calendar:** One date of a repeating event that you declined stays out, also when the event was made in another time zone than your hub's. It could still show.

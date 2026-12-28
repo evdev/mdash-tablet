@@ -696,5 +696,21 @@ RegHub.settings.dashboardPasswordEnabled = true
 RegHub.settings.dashboardPassword = "secret"
 ["announceGet", "announcePart", "announcePlay", "announceStatus", "announceStop"].each { act -> get(act); check(RegHub.rendered.status == 401, act + " asks for the dashboard password") }
 
+// ---------- Android apps in Favorites ----------
+RegHub.reset()
+def saveApps = { layout, apps = null -> post("saveFavoritesLayout", [layout: layout] + (apps == null ? [:] : [appCards: apps])) }
+def appsNow = { new groovy.json.JsonSlurper().parseText(RegHub.rendered.data.toString()) }
+saveApps(["p:com.spotify.music", "a:calendar", "p:bad id", "p:nodots"], ["com.spotify.music": [name: " Spotify  Music ", link: "spotify:", size: "square"], "com.other.app": [name: "Not in the layout"]])
+check(appsNow().favoritesLayout == ["p:com.spotify.music", "a:calendar"], "an app keeps its place in Favorites, and a wrong name is left out")
+check(appsNow().appCards == ["com.spotify.music": [name: "Spotify Music", link: "spotify:", size: "square"]], "with its name, link and size")
+saveApps(["a:calendar", "p:com.spotify.music"])
+check(appsNow().favoritesLayout == ["a:calendar", "p:com.spotify.music"] && appsNow().appCards["com.spotify.music"].link == "spotify:", "a tablet that does not send the apps does not empty them")
+saveApps(["p:com.spotify.music"], ["com.spotify.music": [name: "", link: "spotify:#Intent;component=x", size: "viewport"]])
+check(appsNow().appCards["com.spotify.music"] == [name: "com.spotify.music", link: "", size: "standard"], "a link that would change the intent is dropped")
+saveApps((1..61).collect { "p:com.example.a" + it })
+check(RegHub.rendered.status == 400, "there is a limit")
+saveApps([])
+check(appsNow().appCards == [:] && !RegHub.state.appCardsJson, "a removed app leaves nothing behind")
+
 if (failed) { println "${failed} hub regression check(s) failed"; System.exit(1) }
 println "hub regressions ok"

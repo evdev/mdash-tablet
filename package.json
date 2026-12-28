@@ -1,6 +1,6 @@
 {
   "name": "mdash-tablet",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "Hubitat dashboard made for tablets: two views side by side, a whole-house drawer and a screensaver you design. Fully hosted on your hub.",
@@ -25,6 +25,7 @@
     "verify:scheduler-source": "node preview/verify-scheduler-source.mjs",
     "verify:blobs": "node preview/verify-blob-sizes.mjs",
     "verify:blob-crossrefs": "node preview/verify-blob-crossrefs.mjs",
+    "verify:apps": "node preview/verify-apps.mjs",
     "verify:tablet": "node preview/verify-tablet.mjs",
     "verify:calendar": "node preview/verify-calendar.mjs",
     "verify:history": "node preview/verify-history.mjs",

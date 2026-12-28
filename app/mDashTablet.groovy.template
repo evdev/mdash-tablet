@@ -5373,6 +5373,8 @@ def normalizeEmbedLayoutKey(raw) {
     def s = raw?.toString()?.trim()
     if (!s) return null
     if (s == ANNOUNCE_LAYOUT_KEY || s == CALENDAR_LAYOUT_KEY) return s
+    // An Android app: its package name.
+    if (s.startsWith("p:")) return (s.length() <= 202 && s ==~ /^p:[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/) ? s : null
     if (s.startsWith("d:")) {
         def rest = s.substring(2)
         if (!(rest ==~ /^\d+$/)) return null
@@ -5537,7 +5539,7 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
         if (!key || seen.contains(key)) continue
         if (key == ANNOUNCE_LAYOUT_KEY) {
             if (!announce) continue
-        } else if (key == CALENDAR_LAYOUT_KEY) {
+        } else if (key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             // Stays when no calendar is connected, and then says where to connect one.
         } else if (key.startsWith("d:")) {
             def id = key.substring(2)
@@ -5611,7 +5613,7 @@ def replaceDeviceSlotsInLayout(deviceIds) {
     for (raw in prev) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key) continue
-        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             next << key
         } else if (key.startsWith("d:")) {
             if (di < deviceQueue.size()) {
@@ -5689,8 +5691,39 @@ def calendarCardSize(raw) {
     return ["wide", "tall", "full", "viewport"].contains(size) ? size : "full"
 }
 
+// The Android apps in Favorites: package -> name, link and size. Which ones are there, and where, is in the layout.
+def parseAppCardsState() {
+    if (!state.appCardsJson) return [:]
+    try {
+        def parsed = new groovy.json.JsonSlurper().parseText(state.appCardsJson.toString())
+        return parsed instanceof Map ? parsed : [:]
+    } catch (e) {
+        return [:]
+    }
+}
+
+def maxAppCards() { return 60 }
+
+def saveAppCards(layout, sent) {
+    def old = parseAppCardsState()
+    def next = [:]
+    for (key in layout) {
+        if (!key.startsWith("p:")) continue
+        def id = key.substring(2)
+        def card = sent instanceof Map && sent[id] instanceof Map ? sent[id] : old[id]
+        def name = card?.name?.toString()?.replaceAll(/\s+/, " ")?.trim() ?: id
+        def size = card?.size?.toString()
+        if (!["compact", "standard", "wide", "square"].contains(size)) size = "standard"
+        def link = card?.link?.toString()?.trim() ?: ""
+        if (link.length() > 300 || !(link ==~ /(?i)^[a-z][a-z0-9+.-]*:[^\s#;]*$/)) link = ""
+        next[id] = [name: name.length() > 60 ? name.substring(0, 60) : name, link: link, size: size]
+    }
+    if (next) state.appCardsJson = groovy.json.JsonOutput.toJson(next)
+    else state.remove("appCardsJson")
+}
+
 def widgetSizesJsonFragment() {
-    return ",\"widgetSizes\":{" + jsonStr(CALENDAR_LAYOUT_KEY) + ":" + jsonStr(calendarCardSize(state.calendarCardSize)) + "}"
+    return ",\"appCards\":" + groovy.json.JsonOutput.toJson(parseAppCardsState()) + ",\"widgetSizes\":{" + jsonStr(CALENDAR_LAYOUT_KEY) + ":" + jsonStr(calendarCardSize(state.calendarCardSize)) + "}"
 }
 
 def favoritesLayoutJsonFragment() {
@@ -6095,6 +6128,9 @@ def saveFavoritesLayout() {
     if (widgetSizes != null && !(widgetSizes instanceof Map)) {
         return renderJsonNoStore('{"ok":false,"error":"invalid widgetSizes"}', 400)
     }
+    if (layoutIn.count { it?.toString()?.startsWith("p:") } > maxAppCards()) {
+        return renderJsonNoStore("{\"ok\":false,\"error\":\"Favorites can hold ${maxAppCards()} apps\"}", 400)
+    }
     if (body?.announceHidden == true) state.announceHidden = true
     else if (body?.announceHidden == false) state.remove("announceHidden")
     if (widgetSizes != null) state.calendarCardSize = calendarCardSize(widgetSizes[CALENDAR_LAYOUT_KEY])
@@ -6102,7 +6138,7 @@ def saveFavoritesLayout() {
     for (raw in layoutIn) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
-        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY) {
+        if (key == ANNOUNCE_LAYOUT_KEY || key == CALENDAR_LAYOUT_KEY || key.startsWith("p:")) {
             seen.add(key)
             nextLayout << key
         } else if (key.startsWith("d:")) {
@@ -6140,6 +6176,7 @@ def saveFavoritesLayout() {
     // Preserve any omitted devices/embeds/times/notification tiles at the end (deterministic reconcile).
     // HTML tiles are only kept when explicitly present in layoutIn (reconcile does not auto-append them).
     nextLayout = reconcileFavoritesLayout(nextDevices.size() ? nextDevices : deviceIds, cards, nextLayout, true, times, notifs)
+    saveAppCards(nextLayout, body?.appCards)
     if (nextDevices.size()) {
         state.favorites = nextDevices.join(",")
         deviceIds = nextDevices
