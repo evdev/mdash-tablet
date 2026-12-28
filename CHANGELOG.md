@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- **Menu:** One short list in place of the long one: Screensaver, Theme, Sounds and vibration, Connection and Reorder side menu. Each row says how it is set now, and buttons are larger. Sounds and the connection have pages of their own, one tap away.
+- **Menu:** Screensaver is one row. Press it to design the screensaver, or **Show now** to start it.
+- **Menu:** Connection says whether you are on the local or the cloud link, and switches between them.
+
 ## 0.7.1
 
 - **Google Calendar:** One date of a repeating event that you declined stays out, also when the event was made in another time zone than your hub's. It could still show.

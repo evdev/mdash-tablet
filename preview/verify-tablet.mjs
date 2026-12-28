@@ -107,6 +107,49 @@ async function panes() {
   await page.context().close();
 }
 
+async function mainMenu() {
+  const page = await open(1280, 800);
+  await dismissNotice(page);
+  const home = page.locator('.mm-page[data-page="home"]');
+  const M = "#topbar-overflow-menu";
+  await page.click("#topbar-overflow-btn");
+  const rows = await home.locator(".mm-row:visible").count();
+  check(rows <= 6, "the menu opens on a short list: " + rows + " rows");
+  // The first design waits for the sensors, and the row fills in by itself.
+  await page.waitForFunction(() => document.getElementById("menu-saver-sub").textContent, null, { timeout: 15000 });
+  check(/^(Off|Starts after \d+ minutes?)$/.test(await page.locator("#menu-saver-sub").innerText()), "the screensaver row says when it starts");
+  const before = await box(page, M);
+  await page.click('[data-to="sound"]');
+  const after = await box(page, M);
+  check(!(await home.isVisible()) && await page.locator("#menu-notif-sound").isVisible(), "sounds open on a page of their own");
+  check(before.y === after.y && before.height === after.height, "the menu keeps its place and height");
+  const was = await page.locator("#menu-sound-sub").textContent();
+  await page.click("#menu-haptics");
+  await page.click('[data-page="sound"] .mm-back');
+  const now = await page.locator("#menu-sound-sub").innerText();
+  check(await home.isVisible() && was !== now, "back shows the list with the new setting: " + now);
+  await page.click('[data-to="link"]');
+  check(await page.locator("#menu-local-url").isVisible(), "the connection has a page of its own");
+  await page.fill("#menu-local-url", "http://192.168.1.5/apps/api/1/dashboard");
+  await page.click("#topbar-overflow-btn");
+  check(!(await page.locator(M).isVisible()), "the menu button closes the menu");
+  await page.click("#topbar-overflow-btn");
+  check(await home.isVisible(), "the menu opens on its first page again");
+  await page.click('[data-to="link"]');
+  check(await page.locator("#menu-local-url").inputValue() === "http://192.168.1.5/apps/api/1/dashboard", "and the address was kept");
+  await page.keyboard.press("Escape");
+  check(!(await page.locator(M).isVisible()), "Escape closes the menu");
+  await page.click(".pane.is-left .pane-more");
+  await page.click("#topbar-overflow-btn");
+  check(!(await page.locator("#pane-menu").isVisible()), "only one menu is open at a time");
+  await page.click('[data-theme="light"].topbar-overflow-seg');
+  check(await page.evaluate(() => document.documentElement.dataset.theme) === "light", "the theme changes from the first page");
+  await page.click("#menu-nav-order");
+  check(await page.locator("#app.nav-reorder-mode").count() === 1 && !(await page.locator(M).isVisible()), "reordering the side menu closes the menu");
+  check(!page.errors.length, "no page errors: " + page.errors.join("; "));
+  await page.context().close();
+}
+
 async function sizes() {
   await Promise.all([[1024, 600], [1024, 768], [800, 1280], [1366, 1024], [600, 960]].map(async ([w, h]) => {
     const page = await open(w, h);
@@ -578,7 +621,7 @@ async function saver() {
 }
 
 try {
-  await Promise.all([panes(), tabs(), sizes(), slowScript(), sharedSchedules()]);
+  await Promise.all([panes(), mainMenu(), tabs(), sizes(), slowScript(), sharedSchedules()]);
   await Promise.all([saver().then(saverScreens), cards(), cardSizes()]);
 } catch (e) {
   failures++;

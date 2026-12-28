@@ -1,4 +1,4 @@
-// mDash Tablet Speakers v0.7.1
+// mDash Tablet Speakers v0.8.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)

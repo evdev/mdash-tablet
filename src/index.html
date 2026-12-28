@@ -41,53 +41,75 @@
         <button id="quick-synagogue" class="ghost-btn icon-btn rail-btn" type="button" aria-label="Synagogue" title="Synagogue"></button>
     </nav>
     <div class="rail-foot topbar-overflow">
-      <button id="topbar-overflow-btn" class="ghost-btn icon-btn rail-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+      <button id="topbar-overflow-btn" class="ghost-btn icon-btn rail-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="rail-label">Menu</span>
       </button>
-      <div id="topbar-overflow-menu" class="topbar-overflow-menu main-menu" role="menu" hidden>
-        <div class="topbar-overflow-label">Screensaver</div>
-        <button id="menu-saver" class="topbar-overflow-item" type="button" role="menuitem">Design screensaver</button>
-        <button id="menu-saver-now" class="topbar-overflow-item" type="button" role="menuitem">Show it now</button>
-
-        <div class="topbar-overflow-sep" role="separator"></div>
-        <div class="topbar-overflow-label">Side menu</div>
-        <button id="menu-nav-order" class="topbar-overflow-item" type="button" role="menuitem">Reorder side menu</button>
-
-        <div class="topbar-overflow-sep" role="separator"></div>
-        <div class="topbar-overflow-label">Appearance</div>
-            <div id="menu-theme-segment" class="topbar-overflow-segment" role="group" aria-label="Theme">
-              <button type="button" class="topbar-overflow-seg" data-theme="dark" role="menuitemradio" aria-checked="false">Dark</button>
-              <button type="button" class="topbar-overflow-seg" data-theme="light" role="menuitemradio" aria-checked="false">Light</button>
-              <button type="button" class="topbar-overflow-seg" data-theme="auto" role="menuitemradio" aria-checked="true">Auto</button>
+      <div id="topbar-overflow-menu" class="topbar-overflow-menu main-menu" role="dialog" aria-label="Menu" hidden>
+        <div class="mm-page" data-page="home">
+          <div class="mm-split">
+            <button id="menu-saver" class="mm-row" type="button" aria-label="Design the screensaver">
+              <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M9 20.5h6"/><path d="M14.6 12.4a3.6 3.6 0 1 1-3.4-5 2.9 2.9 0 0 0 3.4 5Z"/></svg>
+              <span class="mm-text"><span class="mm-name">Screensaver</span><span class="mm-sub" id="menu-saver-sub"></span></span>
+              <svg class="mm-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+            </button>
+            <button id="menu-saver-now" class="mm-pill" type="button" aria-label="Show the screensaver now">Show now</button>
+          </div>
+          <div class="mm-row mm-theme">
+            <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor"/></svg>
+            <span class="mm-name">Theme</span>
+            <div id="menu-theme-segment" class="topbar-overflow-segment" role="radiogroup" aria-label="Theme">
+              <button type="button" class="topbar-overflow-seg" data-theme="dark" role="radio" aria-checked="false">Dark</button>
+              <button type="button" class="topbar-overflow-seg" data-theme="light" role="radio" aria-checked="false">Light</button>
+              <button type="button" class="topbar-overflow-seg" data-theme="auto" role="radio" aria-checked="true">Auto</button>
             </div>
+          </div>
+          <button class="mm-row" type="button" data-to="sound">
+            <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+            <span class="mm-text"><span class="mm-name">Sounds and vibration</span><span class="mm-sub" id="menu-sound-sub"></span></span>
+            <svg class="mm-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <button class="mm-row" type="button" data-to="link">
+            <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.3a3.7 3.7 0 0 1 5 0"/><path d="M12 19.4v.1"/></svg>
+            <span class="mm-text"><span class="mm-name">Connection</span><span class="mm-sub" id="menu-link-sub"></span></span>
+            <svg class="mm-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <button id="menu-nav-order" class="mm-row" type="button">
+            <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m0-14L4.8 8.2M8 5l3.2 3.2M16 19V5m0 14-3.2-3.2M16 19l3.2-3.2"/></svg>
+            <span class="mm-name">Reorder side menu</span>
+          </button>
+          <div id="menu-install-wrap" hidden>
+            <button id="menu-install" class="mm-row" type="button">
+              <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5m0 0-4-4m4 4 4-4M5 19.5h14"/></svg>
+              <span class="mm-name">Install app</span>
+            </button>
+          </div>
+        </div>
 
-            <div class="topbar-overflow-sep" role="separator"></div>
-            <div class="topbar-overflow-label">Sound &amp; feedback</div>
-            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="true">
-              <input type="checkbox" id="menu-haptics" />
-              <span>Haptic feedback</span>
-            </label>
-            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="false">
-              <input type="checkbox" id="menu-notif-sound" />
-              <span>Notification &amp; trigger sounds</span>
-            </label>
-            <label class="topbar-overflow-check" role="menuitemcheckbox" aria-checked="false" id="menu-alerts-arm-wrap" hidden>
-              <input type="checkbox" id="menu-alerts-arm" />
-              <span>Trigger tones armed</span>
-            </label>
+        <div class="mm-page" data-page="sound" hidden>
+          <button class="mm-row mm-back" type="button" aria-label="Back to the menu"><svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span class="mm-name">Sounds and vibration</span></button>
+          <label class="mm-row topbar-overflow-check">
+            <span class="mm-text"><span class="mm-name">Sounds</span><span class="mm-sub">For notifications and triggers</span></span>
+            <input type="checkbox" role="switch" id="menu-notif-sound" />
+          </label>
+          <label class="mm-row topbar-overflow-check" id="menu-alerts-arm-wrap" hidden>
+            <span class="mm-text"><span class="mm-name">Trigger tones armed</span><span class="mm-sub">The tones that triggers play</span></span>
+            <input type="checkbox" role="switch" id="menu-alerts-arm" />
+          </label>
+          <label class="mm-row topbar-overflow-check">
+            <span class="mm-text"><span class="mm-name">Vibration</span><span class="mm-sub">A short buzz on each press</span></span>
+            <input type="checkbox" role="switch" id="menu-haptics" />
+          </label>
+        </div>
 
-            <div class="topbar-overflow-sep" role="separator"></div>
-            <div class="topbar-overflow-label">Connection</div>
-            <label class="topbar-overflow-field" for="menu-local-url">
-              <span class="topbar-overflow-label">Local hub URL</span>
-              <input id="menu-local-url" class="topbar-overflow-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.x.x/..." />
-            </label>
-            <button id="menu-open-local" class="topbar-overflow-item" type="button" role="menuitem" hidden>Open local mode</button>
-            <button id="menu-open-cloud" class="topbar-overflow-item" type="button" role="menuitem" hidden>Open cloud mode</button>
-        <div id="menu-install-wrap" hidden>
-          <div class="topbar-overflow-sep" role="separator"></div>
-          <div class="topbar-overflow-label">App</div>
-          <button id="menu-install" class="topbar-overflow-item" type="button" role="menuitem">Install app</button>
+        <div class="mm-page" data-page="link" hidden>
+          <button class="mm-row mm-back" type="button" aria-label="Back to the menu"><svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span class="mm-name">Connection</span></button>
+          <p class="mm-note" id="menu-link-note"></p>
+          <button id="menu-open-local" class="mm-pill mm-wide" type="button" hidden>Switch to the local link</button>
+          <button id="menu-open-cloud" class="mm-pill mm-wide" type="button" hidden>Switch to the cloud link</button>
+          <label class="mm-field" for="menu-local-url">
+            <span class="mm-name">Local link address</span>
+            <input id="menu-local-url" class="topbar-overflow-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.x.x/..." />
+          </label>
         </div>
       </div>
     </div>

@@ -8104,7 +8104,9 @@
     updateAddWidgetMenuVisibility();
     updateReorderMenuLabel();
     updateRenameMenuVisibility();
+    postCall("closePaneMenu");
     OVERFLOW_MENU.hidden = false;
+    postCall("showMenuPage", "home");
     OVERFLOW_BTN.setAttribute("aria-expanded", "true");
     const onClick = (e) => {
       if (OVERFLOW_MENU.contains(e.target) || OVERFLOW_BTN.contains(e.target)) return;

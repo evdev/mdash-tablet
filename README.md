@@ -142,7 +142,7 @@ kind. **Start over** brings back the page with a heading for each kind.
 
 ## Screensaver
 
-**Menu → Design screensaver.** Add widgets, drag to move, drag a corner to resize, and tap one for
+**Menu → Screensaver.** Add widgets, drag to move, drag a corner to resize, and tap one for
 its settings. The design is stored on the hub, so every tablet shows the same one, except screens
 you leave out on a tablet under **This screen → Tablets**.
 
