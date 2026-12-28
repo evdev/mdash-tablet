@@ -28,6 +28,7 @@
     "verify:tablet": "node preview/verify-tablet.mjs",
     "verify:calendar": "node preview/verify-calendar.mjs",
     "verify:history": "node preview/verify-history.mjs",
+    "verify:now": "node preview/verify-just-for-now.mjs",
     "verify:widgets": "node preview/verify-widgets.mjs",
     "verify:announce": "node preview/verify-announce.mjs",
     "verify:auth": "node preview/verify-dash-auth.mjs",

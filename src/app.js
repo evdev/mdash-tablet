@@ -705,6 +705,7 @@
   const htmlTileIframes = new Map(); // tile id -> iframe
   let timeTickTimer = null;
   let snapshots = {};
+  let hubData = null; // the last answer of the hub, for now.js, which loads later
   let roomGestureLockCount = 0;
   let hubModeLockUntil = 0;
   let hubModeLockTimer = null;
@@ -7360,8 +7361,6 @@
   const SLIDE_FALLBACK_COMMIT_PX = 86;
   const SLIDE_MIN_COMMIT_PX = 52;
   const SLIDE_TAP_MOVE = 10;
-  const TIP_ROOM_OFF = "Tap to turn off · Hold & slide to save";
-  const TIP_ROOM_ON = "Tap to turn on · Hold & slide to restore";
 
   function applyTip(btn, text) {
     if (!btn) return;
@@ -7448,7 +7447,7 @@
       track.style.removeProperty("--slide-thumb-x");
       track.style.removeProperty("--slide-thumb-left");
       track.style.removeProperty("--slide-progress");
-      track.classList.remove("slide-confirm-active", "slide-confirm-revealed", "slide-confirm-target", "room-slide-active", "room-slide-revealed", "room-slide-target");
+      track.classList.remove("slide-confirm-active", "slide-confirm-revealed", "slide-confirm-target");
       setRoomGestureLock(false);
       try { track.releasePointerCapture(pointerId); } catch {}
       try { primaryBtn.releasePointerCapture(pointerId); } catch {}
@@ -7493,7 +7492,6 @@
       applySlide();
       const atTarget = slidePx >= maxSlide;
       track.classList.toggle("slide-confirm-target", atTarget);
-      track.classList.toggle("room-slide-target", atTarget);
     }
 
     function onUp(e) {
@@ -7570,7 +7568,7 @@
         holdActive = true;
         suppressClick = true;
         tipCtlHide();
-        track.classList.add("slide-confirm-active", "slide-confirm-revealed", "room-slide-active", "room-slide-revealed");
+        track.classList.add("slide-confirm-active", "slide-confirm-revealed");
         setupSlideMetrics();
         setRoomGestureLock(true);
         hapticTap();
@@ -7595,15 +7593,6 @@
   }
 
   function updateRoomSnapshotUi() {
-    for (const [rid, rec] of [...roomEls, ...lightRoomEls]) {
-      const has = !!snapshots[snapshotRoomKey(rid)];
-      rec.card.classList.toggle("room-has-snapshot", has);
-      rec.card.classList.toggle("room-no-snapshot", !has);
-      if (rec.restoreBtn) {
-        rec.restoreBtn.disabled = !has;
-        rec.restoreBtn.setAttribute("aria-disabled", has ? "false" : "true");
-      }
-    }
     const hasHouse = !!snapshots[snapshotHouseKey()];
     if (ALL_ON_TRACK) {
       ALL_ON_TRACK.classList.toggle("house-has-snapshot", hasHouse);
@@ -8505,71 +8494,22 @@
     applySearch();
     refreshOpenViews();
     if ((favSizesChanged || embedCfgChanged || htmlCfgChanged) && viewOn("favorites")) renderFavoritesView();
+    hubData = d;
+    postCall("drawNow", d);
   }
 
-  // The Off and On buttons of a room. Sliding one saves or restores the state of its lights.
+  // The Off and On buttons of a room. now.js adds what holding one does.
   function buildRoomToggle(roomKey) {
     const toggle = ce("div", "room-toggle");
-
-    const offTrack = ce("div", "slide-confirm-track room-slide-track room-slide-off");
-    const saveBtn = ce("button", "slide-confirm-action room-snap-action room-snap-save");
-    saveBtn.type = "button";
-    saveBtn.textContent = "Save Current State";
-    saveBtn.setAttribute("aria-label", "Save current state");
-    saveBtn.tabIndex = -1;
-    const offBtn = ce("button", "btn-off");
-    offBtn.type = "button";
-    offBtn.textContent = "Off";
-    applyTip(offBtn, TIP_ROOM_OFF);
-    offTrack.appendChild(saveBtn);
-    offTrack.appendChild(offBtn);
-    offTrack.appendChild(ce("span", "slide-confirm-thumb"));
-
-    const onTrack = ce("div", "slide-confirm-track room-slide-track room-slide-on");
-    const onBtn = ce("button", "btn-on");
-    onBtn.type = "button";
-    onBtn.textContent = "On";
-    applyTip(onBtn, TIP_ROOM_ON);
-    const restoreBtn = ce("button", "slide-confirm-action room-snap-action room-snap-restore");
-    restoreBtn.type = "button";
-    restoreBtn.textContent = "Restore Saved State";
-    restoreBtn.setAttribute("aria-label", "Restore saved state");
-    restoreBtn.tabIndex = -1;
-    restoreBtn.disabled = true;
-    restoreBtn.setAttribute("aria-disabled", "true");
-    onTrack.appendChild(onBtn);
-    onTrack.appendChild(restoreBtn);
-    onTrack.appendChild(ce("span", "slide-confirm-thumb"));
-
-    toggle.appendChild(offTrack);
-    toggle.appendChild(onTrack);
-
-    attachRoomSlideAction(offTrack, offBtn, saveBtn, {
-      direction: "left",
-      onTap: () => roomAll(roomKey, "off"),
-      onCommit: () => {
-        snapshotSaveApi("room", roomKey).then((ok) => {
-          if (!ok) return;
-          const snapDevs = devicesByRoom.get(roomKey) || [];
-          snapshots[snapshotRoomKey(roomKey)] = { ts: Date.now(), count: snapDevs.length };
-          updateRoomSnapshotUi();
-          flash(roomLabel(roomKey) + " saved");
-        });
-      },
-      canCommit: () => true,
-    });
-
-    attachRoomSlideAction(onTrack, onBtn, restoreBtn, {
-      direction: "right",
-      onTap: () => roomAll(roomKey, "on"),
-      onCommit: () => {
-        snapshotRestoreApi("room", roomKey).then((ok) => {
-          if (ok) flash("Restoring " + roomLabel(roomKey) + "…");
-        });
-      },
-      canCommit: () => !!snapshots[snapshotRoomKey(roomKey)],
-    });
-    return { toggle, offTrack, onTrack, saveBtn, restoreBtn };
+    for (const cmd of ["off", "on"]) {
+      const btn = ce("button", "btn-" + cmd);
+      btn.type = "button";
+      btn.textContent = cmd === "on" ? "On" : "Off";
+      applyTip(btn, "Tap to turn " + cmd + " · Hold for how long");
+      btn.addEventListener("click", (e) => { e.stopPropagation(); roomAll(roomKey, cmd); });
+      toggle.appendChild(btn);
+    }
+    return toggle;
   }
 
   function buildDom() {
@@ -8651,7 +8591,7 @@
       }
 
       const lightToggle = devs.length ? buildRoomToggle(roomKey) : null;
-      if (lightToggle) head.appendChild(lightToggle.toggle);
+      if (lightToggle) head.appendChild(lightToggle);
 
       const foot = ce("div", "room-foot");
       card.appendChild(head);
@@ -8660,7 +8600,7 @@
 
       attachRoomReorder(card, dragHandle);
       postCall("attachRoomOpen", card, roomKey);
-      roomEls.set(roomKey, { card, head, foot, nameEl, meta, moveUp, moveDown, ...lightToggle });
+      roomEls.set(roomKey, { card, head, foot, nameEl, meta, moveUp, moveDown });
     }
 
     updateRoomMeta();
@@ -9833,9 +9773,51 @@
     return result;
   }
 
+  // What was asked of a lock while it was still turning. A lock takes seconds, and a press in
+  // that time counts too: it goes out as soon as the lock is there.
+  const lockNext = new Map(); // id -> { cmd, pin, until }
+  const LOCK_NEXT_MS = 30000;
+
+  function runLockNext(id) {
+    const next = lockNext.get(id);
+    const lock = locks.find((l) => l.i === id);
+    if (!next || !lock) { lockNext.delete(id); return; }
+    if (lockIsMoving(lock) && Date.now() < next.until) { setTimeout(runLockNext, 250, id); return; }
+    lockNext.delete(id);
+    if (lockIsMoving(lock)) flash((lock.n || "The lock") + " is still moving. Try again.", true);
+    else if (effectiveLock(lock) !== (next.cmd === "lock")) { void sendLockCmd(id, next.cmd, next.pin); return; }
+    refreshViews("locks");
+  }
+
+  // The state a lock is going to have: what was asked last, or else what it is.
+  function lockGoal(lock) {
+    const next = lockNext.get(lock.i);
+    return next ? next.cmd === "lock" : effectiveLock(lock);
+  }
+
+  function pressLock(id, toLocked) {
+    const lock = locks.find((l) => l.i === id);
+    if (!lock || lockGoal(lock) === toLocked) return;
+    if (lockNext.delete(id)) { // it is already on its way there
+      hapticTap();
+      refreshViews("locks");
+      return;
+    }
+    if (!toLocked && unlockPinRequired) promptUnlockPin(id, lock.n);
+    else void sendLockCmd(id, toLocked ? "lock" : "unlock");
+  }
+
   async function sendLockCmd(id, cmd, pin) {
     const lock = locks.find(l => l.i === id);
     if (!lock) return { ok: false };
+    if (lockIsMoving(lock)) {
+      if (effectiveLock(lock) === (cmd === "lock")) return { ok: true };
+      hapticTap();
+      lockNext.set(id, { cmd, pin, until: Date.now() + LOCK_NEXT_MS });
+      refreshViews("locks");
+      setTimeout(runLockNext, 250, id);
+      return { ok: true };
+    }
     const lk = cmd === "lock" ? 1 : 0;
     const st = cmd === "lock" ? "locking" : "unlocking";
     hapticTap();
@@ -10096,13 +10078,7 @@
 
   function toggleLockFavorite(lock) {
     const cur = locks.find((l) => l.i === lock.i) || lock;
-    if (lockIsMoving(cur)) return;
-    if (effectiveLock(cur)) {
-      if (unlockPinRequired) promptUnlockPin(cur.i, cur.n);
-      else sendLockCmd(cur.i, "unlock");
-    } else {
-      sendLockCmd(cur.i, "lock");
-    }
+    pressLock(cur.i, !lockGoal(cur));
   }
 
   // Compact favorites: whole-tile tap toggles lock/unlock (ignores scroll / fav star).
@@ -10174,20 +10150,9 @@
     const unlockBtn = ce("button", "quick-lock-btn");
     unlockBtn.type = "button";
     unlockBtn.innerHTML = UNLOCK_BTN_SVG + '<span class="quick-lock-btn-label">Unlock</span>';
-    const isLocked = effectiveLock(lock);
-    if (isLocked) lockBtn.classList.add("active");
-    else unlockBtn.classList.add("active");
-    lockBtn.addEventListener("click", () => {
-      const cur = locks.find((l) => l.i === lock.i) || lock;
-      if (lockIsMoving(cur) || effectiveLock(cur)) return;
-      sendLockCmd(cur.i, "lock");
-    });
-    unlockBtn.addEventListener("click", () => {
-      const cur = locks.find((l) => l.i === lock.i) || lock;
-      if (lockIsMoving(cur) || !effectiveLock(cur)) return;
-      if (unlockPinRequired) promptUnlockPin(cur.i, cur.n);
-      else sendLockCmd(cur.i, "unlock");
-    });
+    (lockGoal(lock) ? lockBtn : unlockBtn).classList.add("active");
+    lockBtn.addEventListener("click", () => pressLock(lock.i, true));
+    unlockBtn.addEventListener("click", () => pressLock(lock.i, false));
     actions.appendChild(lockBtn);
     actions.appendChild(unlockBtn);
     row.appendChild(actions);
@@ -10216,8 +10181,9 @@
       rec.el.setAttribute("aria-pressed", isLocked ? "true" : "false");
       rec.art.innerHTML = isLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG;
     }
-    rec.lockBtn.classList.toggle("active", isLocked);
-    rec.unlockBtn.classList.toggle("active", !isLocked);
+    const goal = lockGoal(lock);
+    rec.lockBtn.classList.toggle("active", goal);
+    rec.unlockBtn.classList.toggle("active", !goal);
   }
 
   function locksSignature() {
@@ -13597,6 +13563,7 @@
   function closeFloatingPanels() {
     cancelAllSlideGestures();
     postCall("closeHistory");
+    postCall("closeNow");
     if (colorSession) closeColorPopup(true);
     if (tstatSession) closeTstatPopup();
     if (musicMasterPopup?.classList.contains("open")) closeMusicMasterPopup();
@@ -15574,7 +15541,7 @@
     col.setAttribute("aria-label", "Show or hide the lights of " + name);
     col.setAttribute("aria-expanded", String(!isClosed));
     col.innerHTML = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
-    head.append(title, toggle.toggle, col);
+    head.append(title, toggle, col);
     head.addEventListener("click", (e) => {
       if (e.target.closest(".room-toggle")) return;
       setLightRoomClosed(lightRoomEls.get(rid), !card.classList.contains("collapsed"));
@@ -15583,7 +15550,7 @@
     const body = ce("div", "room-body");
     for (const dev of sortDevicesInRoom(devs, name)) body.appendChild(makeTile(dev));
     card.append(head, body);
-    lightRoomEls.set(rid, { card, body, meta, col, restoreBtn: toggle.restoreBtn });
+    lightRoomEls.set(rid, { card, body, meta, col });
     return card;
   }
 
@@ -18012,6 +17979,7 @@
     if (s.nextFire != null) {
       const rel = fmtSchedRelativeFuture(s.nextFire);
       const abs = fmtSchedTime(s.nextFire, s.nextFireHm, s.nextFireOn);
+      if (schedIsSkipped(s)) return { primary: "Skips " + abs, secondary: "Then runs as usual", muted: true };
       if (restriction === "blocked") {
         return {
           primary: "Won't run in " + currentHubMode + " mode",
@@ -18052,6 +18020,9 @@
   }
 
   function schedLastRunText(s) {
+    if (s?.lastResult?.skipped === "once" && s.lastFired != null) {
+      return { primary: "Skipped", secondary: fmtSchedTime(s.lastFired, s.lastFiredHm, s.lastFiredOn) + " \u00b7 As you asked", muted: true, skipped: true };
+    }
     if (s?.lastResult?.skipped === "mode" && s.lastFired != null) {
       const rel = typeof formatSensorLastEvent === "function" ? formatSensorLastEvent(s.lastFired) : "";
       const when = fmtSchedTime(s.lastFired, s.lastFiredHm, s.lastFiredOn);
@@ -18193,6 +18164,20 @@
       // Invalidate /data polls that began while this mutation was in flight.
       schedulesRefreshEpoch++;
     });
+  }
+
+  // Only a schedule that this app runs has skipAt.
+  function schedIsSkipped(s) { return !!s.skipAt && s.skipAt === s.nextFire; }
+
+  // Leaves out the next run of a schedule, or takes that back.
+  async function skipSchedule(s, skip) {
+    const at = fmtSchedTime(s.nextFire, s.nextFireHm, s.nextFireOn);
+    const res = await schedMutationApi("skip", { id: s.id, skip });
+    applySchedulesResponse(res);
+    if (!res?.ok) flash(res?.error || "The schedule did not change", true);
+    else flash(skip ? s.name + " skips " + at + ", then runs as usual" : s.name + " runs at " + at);
+    if (viewOn("scheduling")) refreshSchedList();
+    return !!res?.ok;
   }
 
   function schedBeginRowOp(id) {
@@ -18407,6 +18392,24 @@
       }
     });
     foot.appendChild(testBtn);
+
+    if ("skipAt" in s && s.enabled && s.nextFire) {
+      const skipBtn = ce("button", "ghost-btn sched-icon-btn");
+      skipBtn.type = "button";
+      skipBtn.textContent = schedIsSkipped(s) ? "Undo skip" : "Skip next time";
+      skipBtn.disabled = rowBusy;
+      skipBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!schedBeginRowOp(s.id)) return;
+        hapticTap();
+        renderSchedulerActive();
+        try { await skipSchedule(s, !schedIsSkipped(s)); } finally {
+          schedEndRowOp(s.id);
+          renderSchedulerActive();
+        }
+      });
+      foot.appendChild(skipBtn);
+    }
 
     const delBtn = ce("button", "ghost-btn sched-icon-btn sched-del-btn");
     delBtn.type = "button";

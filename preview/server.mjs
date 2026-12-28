@@ -4,6 +4,7 @@
 // Run:  node preview/server.mjs   then open http://localhost:4321/
 
 import { sampleCalendars } from "./calendar-sample.mjs";
+import { makeTemporary } from "./now-mock.mjs";
 import { sampleHistory } from "./history-sample.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -1233,7 +1234,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/javascript" });
     return res.end(readDist("mdt-history.js"));
   }
-  const late = { "/app-announce.js": "mdt-announce.js", "/app-mp3-1.js": "mdt-mp3-1.js", "/app-mp3-2.js": "mdt-mp3-2.js" }[p];
+  const late = { "/app-announce.js": "mdt-announce.js", "/app-now.js": "mdt-now.js", "/app-mp3-1.js": "mdt-mp3-1.js", "/app-mp3-2.js": "mdt-mp3-2.js" }[p];
   if (late) {
     res.writeHead(200, { "Content-Type": "application/javascript" });
     return res.end(readDist(late));
@@ -1435,14 +1436,16 @@ const server = createServer(async (req, res) => {
   if (p === "/data") {
     const auth = requireDashAuth(res, url, null);
     if (!auth) return;
+    // PREVIEW_STILL keeps every device as it is, for checks that watch them.
+    const chance = () => (process.env.PREVIEW_STILL ? 1 : Math.random());
     // occasionally flip a random light to simulate real activity
-    if (state.devices.length && Math.random() < 0.15) {
+    if (state.devices.length && chance() < 0.15) {
       const d = state.devices[Math.floor(Math.random() * state.devices.length)];
       d.s = d.s ? 0 : 1;
       if (d.d) d.l = d.s ? 20 + Math.floor(Math.random() * 80) : 0;
     }
     // nudge thermostats so the room icon color / temp change during preview
-    if (state.thermostats?.length && Math.random() < 0.25) {
+    if (state.thermostats?.length && chance() < 0.25) {
       const t = state.thermostats[Math.floor(Math.random() * state.thermostats.length)];
       const ecoOn = t.hasEco && String(t.eco || "").toUpperCase() !== "OFF" && t.eco;
       if (ecoOn) {
@@ -1452,12 +1455,12 @@ const server = createServer(async (req, res) => {
       else if (t.fm === "on" || t.fm === "circulate") { t.os = "fan"; }
       else { t.os = "idle"; }
     }
-    if (state.tempSensors?.length && Math.random() < 0.2) {
+    if (state.tempSensors?.length && chance() < 0.2) {
       const s = state.tempSensors[Math.floor(Math.random() * state.tempSensors.length)];
       s.temp = Math.max(60, Math.min(80, s.temp + (Math.random() < 0.5 ? -1 : 1)));
     }
     // nudge sensor readings / flip binary sensors to simulate live updates
-    if (state.sensors?.length && Math.random() < 0.3) {
+    if (state.sensors?.length && chance() < 0.3) {
       const sen = state.sensors[Math.floor(Math.random() * state.sensors.length)];
       if (sen.t === "motion") { const on = Math.random() < 0.5; sen.v = on ? "active" : "inactive"; sen.a = on ? 1 : 0; }
       else if (sen.t === "contact") { const op = Math.random() < 0.3; sen.v = op ? "open" : "closed"; sen.a = op ? 1 : 0; }
@@ -1467,14 +1470,14 @@ const server = createServer(async (req, res) => {
       else if (sen.t === "illuminance") { sen.v = Math.max(0, Math.min(1000, Math.round(Number(sen.v)) + Math.round((Math.random() - 0.5) * 60))); }
       else if (sen.t === "smoke") { const det = Math.random() < 0.05; sen.v = det ? "detected" : "clear"; sen.a = det ? 1 : 0; }
     }
-    if (state.valves?.length && Math.random() < 0.12) {
+    if (state.valves?.length && chance() < 0.12) {
       const valve = state.valves[Math.floor(Math.random() * state.valves.length)];
       if (valve.st === "opening") valve.st = Math.random() < 0.5 ? "open" : "closed";
       else if (valve.st === "closing") valve.st = Math.random() < 0.5 ? "closed" : "open";
       else valve.st = valve.st === "open" ? "closed" : "open";
     }
     // advance a playing music player's track occasionally to simulate live updates
-    if (state.music?.length && Math.random() < 0.18) {
+    if (state.music?.length && chance() < 0.18) {
       const playing = state.music.filter(m => m.st === "playing");
       if (playing.length) {
         const m = playing[Math.floor(Math.random() * playing.length)];
@@ -1492,7 +1495,7 @@ const server = createServer(async (req, res) => {
       state.config.timeCards || [],
       state.config.notificationCards || []
     );
-    const payload = appendDashSession({ ...state, announceReady: announce.speakers.length > 0, htmlTiles: htmlTilesForPayload(), hubNow: Date.now() }, auth.renewed);
+    const payload = appendDashSession({ ...state, announceReady: announce.speakers.length > 0, htmlTiles: htmlTilesForPayload(), jfn: temporary.json(), schedules: mockSchedulesList(), hubNow: Date.now() }, auth.renewed);
     if (!schedulerMockEnabled()) payload.schedules = [];
     else if (url.searchParams.get("omitSchedules") === "1") payload.schedules = null;
     return res.end(JSON.stringify(payload));
@@ -1669,6 +1672,21 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ ok: true, async: false, total: restored, scope: parsed.key }));
+  }
+  if (p === "/now" && req.method === "POST") {
+    const body = await readJsonBody(req).catch(() => null);
+    if (!requireDashAuth(res, url, body)) return;
+    const { status, ...answer } = temporary.post(body || {});
+    res.writeHead(status, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(answer));
+  }
+  // For the checks: the time of everything temporary moves on, or a door sensor changes.
+  if (p === "/preview/now") {
+    temporary.jump(Number(url.searchParams.get("ms")) || 0);
+    const sensor = state.sensors.find((x) => x.i === Number(url.searchParams.get("sensor")));
+    if (sensor) { sensor.v = url.searchParams.get("v"); sensor.a = sensor.v === "open" ? 1 : 0; temporary.tick(); }
+    res.writeHead(200);
+    return res.end();
   }
   if (p === "/settings/room-cards" && req.method === "POST") {
     if (!requireDashAuth(res, url, null)) return;
@@ -2993,6 +3011,13 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ ok: true, id, schedules: mockSchedulesList() }));
     }
+    if (sub === "skip") {
+      const s = state.schedules.find((x) => x.id === body?.id);
+      const ok = !!s?.enabled && !!s.nextFire;
+      if (ok) s.skipAt = body.skip ? s.nextFire : null;
+      res.writeHead(ok ? 200 : 422, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok, error: ok ? undefined : "It has no next run", schedules: mockSchedulesList() }));
+    }
     if (sub === "delete") {
       const id = body?.id;
       state.schedules = state.schedules.filter((s) => s.id !== id);
@@ -3333,6 +3358,7 @@ function mockSchedulesList() {
     lastFired: s.lastFired, nextFire: s.nextFire, lastResult: s.lastResult || null,
     trigger: s.trigger, action: s.action,
     onlyInModes: s.onlyInModes || [],
+    skipAt: s.skipAt || null,
     ts: s.ts,
   }));
 }
@@ -3468,6 +3494,9 @@ function synagoguePreviewCall(payload) {
   return run;
 }
 
+const temporary = makeTemporary({
+  state, applyCmd, lightsInScope, pin: MOCK_UNLOCK_PIN, capture: capturePreviewLight, restore: restorePreviewLight, notify: (n) => state.notifications.push(n),
+});
 const PORT = process.env.PORT || 4321;
 server.listen(PORT, () => {
   console.log(`Preview: http://localhost:${PORT}/  (${state.devices.length} mock lights, ${state.thermostats?.length || 0} thermostats, ${state.locks?.length || 0} locks, ${state.music?.length || 0} music players, ${state.tempSensors?.length || 0} temp sensors, ${state.sensors?.length || 0} other sensors, ${state.valves?.length || 0} valves, ${state.rooms.length} rooms)`);

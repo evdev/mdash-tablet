@@ -99,9 +99,11 @@ async function smallCards() {
   });
   const cmds = () => page.asked.filter((p) => p.startsWith("/cmd")).length;
   const lock = page.locator(".room-view .quick-lock-row.fav-size-compact");
+  await page.waitForFunction(() => globalThis.__MLD.drawNow);
   await press(page, lock, 800);
+  await page.locator(".jfn-panel button", { hasText: "History" }).click();
   await page.waitForSelector(".hist-day");
-  check(cmds() === 0, "holding a small lock opens its history and does not unlock it");
+  check(cmds() === 0, "holding a small lock leads to its history and does not unlock it");
   await shut(page);
   await press(page, lock, 60);
   await page.waitForSelector(".pin-pad-popup.open");
@@ -116,8 +118,9 @@ async function smallCards() {
   check(!(await page.locator(".tstat-popup.open").count()), "a tap on a small thermostat opens its controls, which lead to the history");
   await shut(page);
   await press(page, tstat, 800);
+  await page.locator(".jfn-panel button", { hasText: "History" }).click();
   await page.waitForSelector(".hist-line");
-  check(!(await page.locator(".tstat-popup.open").count()), "and a hold opens it directly");
+  check(!(await page.locator(".tstat-popup.open").count()), "and so does a hold");
   await shut(page);
   check(!page.errors.length, "no page errors on small cards: " + page.errors.join("; "));
   await page.context().close();

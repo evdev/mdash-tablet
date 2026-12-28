@@ -18,6 +18,7 @@
 <meta name="mdt-post3" content="app-post3.js?v=__APP_VERSION__" />
 <meta name="mdt-history" content="app-history.js?v=__APP_VERSION__" />
 <meta name="mdt-announce" content="app-announce.js?v=__APP_VERSION__" />
+<meta name="mdt-now" content="app-now.js?v=__APP_VERSION__" />
 <meta name="mld-holiday" content="app-holiday.js?v=__APP_VERSION__" />
 <meta name="mld-synagogue" content="app-synagogue.js?v=__APP_VERSION__" />
 </head>
@@ -63,6 +64,11 @@
               <button type="button" class="topbar-overflow-seg" data-theme="auto" role="radio" aria-checked="true">Auto</button>
             </div>
           </div>
+          <button id="menu-times" class="mm-row" type="button" data-to="times" hidden>
+            <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg>
+            <span class="mm-text"><span class="mm-name">Bedtime and morning</span><span class="mm-sub" id="menu-times-sub"></span></span>
+            <svg class="mm-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
           <button class="mm-row" type="button" data-to="sound">
             <svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
             <span class="mm-text"><span class="mm-name">Sounds and vibration</span><span class="mm-sub" id="menu-sound-sub"></span></span>
@@ -83,6 +89,12 @@
               <span class="mm-name">Install app</span>
             </button>
           </div>
+        </div>
+
+        <div class="mm-page" data-page="times" hidden>
+          <button class="mm-row mm-back" type="button" aria-label="Back to the menu"><svg class="mm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span class="mm-name">Bedtime and morning</span></button>
+          <div id="menu-times-rows" class="jfn-mmtimes"></div>
+          <p class="mm-note" id="menu-times-note"></p>
         </div>
 
         <div class="mm-page" data-page="sound" hidden>

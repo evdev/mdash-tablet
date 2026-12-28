@@ -102,7 +102,7 @@ or the ready-made **Calendar** screen. Repeat the steps for more calendars, up t
 
 Tap a door sensor, garage door, lock or thermostat, anywhere but on its buttons. You see when it opened, unlocked, heated or
 cooled today and yesterday, and for how long. Doors and locks show both days on one 24-hour clock, over night and day. Tap an opening for its times. A thermostat shows the temperature inside, how long it ran in each hour, and the temperature outside with the forecast for the rest of the day. Drag across to read all three at one moment. On a small lock or thermostat
-card a tap already does something, so hold it for half a second instead.
+card a tap already does something, so hold it for half a second and press **History**.
 
 - It comes from the hub's own event log, read once when you tap. How far back it goes depends on the event history size the hub keeps for the
   device. A device that reports very often may show only part of the time, and the window says so.
@@ -128,6 +128,21 @@ Record a message on the tablet and play your own voice on the speakers of the ho
 - **If the first word is cut off,** raise **Silence before the message** in the app.
 - **Where it is kept:** the recording is in File Manager for about ten minutes, under a random name, and is then removed. With **Hub Login Security** on, speakers get it from mDash Tablet instead, with an address that contains the dashboard's access token.
 - The card is a file of its own, `mdt-announce.js`, that only loads when a speaker is chosen. The MP3 encoder loads at the first press.
+
+## Just for now
+
+Hold a control, slide right for longer, and let go. It changes for that long and then goes back by
+itself. Hold without sliding to choose at leisure. Pull away to cancel. A normal tap works as before.
+
+- **What:** lights, outlets, fans, blinds, thermostats in Heat or Cool, locks, garage doors, and the Off and On buttons of a room.
+- **The hub keeps the time,** so nothing depends on the tablet. After a restart the hub carries on.
+- **Someone else's change wins.** If the device is changed meanwhile, by hand, by a rule or by a schedule, it stays that way.
+- **Bedtime and morning** are set once for the house, in **Menu → Bedtime and morning**.
+- **Locks** stay unlocked for an hour at most. Choose a door sensor for a lock in the Hubitat app under **Locks & garage** to get **One entry**: it locks 5 seconds after the door has closed again, or after 10 minutes if nobody came. The hub checks that it locked, tries once more, and otherwise tells you.
+- **Garage doors** get a reminder with a button. In the Hubitat app you can let a door close by itself. Do that only for a sectional door whose opener flashes and beeps for at least 5 seconds before it closes.
+- **PIN:** unlocking, opening and adding time ask for it, if you use one.
+- **Schedules** can be skipped once. Those shared from the phone dashboard only show.
+- It is a file of its own, `mdt-now.js`, that loads after the dashboard has been drawn.
 
 ## Arranging a room
 
@@ -183,6 +198,7 @@ npm run verify:calendar  # after a build: repeats, time zones and the calendar o
 npm run verify:widgets   # after a build: adding, removing and resizing the widgets of Favorites (needs Playwright)
 npm run verify:announce  # after a build: recording with a made-up microphone, and both ways to the hub (needs Playwright)
 npm run verify:history  # after a build: which taps open a history and what it says (needs Playwright)
+npm run verify:now      # after a build: holding a control, and what shows while it is temporary (needs Playwright)
 npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (needs Playwright)
 ```
 
@@ -196,6 +212,7 @@ npm run verify:tablet  # after a build: drives it in Chromium at tablet sizes (n
 | `src/calendar-core.js`, `src/calendar.js` | Google Calendar: repeats and time zones, and its views |
 | `src/history.js`, `src/history.css` | What a device did today. Built into `mdt-history.js`, which loads at the first tap |
 | `src/announce.js`, `src/announce.css` | The announcement card and its recorder. Built into `mdt-announce.js` |
+| `src/now.js`, `src/now.css` | Just for now: the hold, the panel and the coming hours. Built into `mdt-now.js` |
 | `vendor/lamejs/` | The MP3 encoder (LGPL-3.0) |
 | `src/saver.js`, `src/saver-editor.js` | Screensaver, and its designer |
 | `preview/` | Preview server and the `verify:*` checks |

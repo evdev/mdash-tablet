@@ -327,6 +327,8 @@
     applyLayout({ restoring: true });
     restored = true;
     APP.classList.add("is-ready");
+    // Holding a control to change it for a while. Nothing waits for it.
+    setTimeout(() => loadLate("now", () => M.drawNow).catch((e) => console.error("mDash Tablet:", e.message)), 300);
     M.refreshOpenViews();
     M.applySearch();
   }
@@ -609,6 +611,7 @@
       }
       p.extra.appendChild(wrap);
     }
+    p.extra.firstChild.dataset.roomId = rid;
     p.extra.hidden = !d.lights.length;
     paintRoomState();
   }
