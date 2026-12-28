@@ -2,10 +2,10 @@
 	"packageName": "mDash Tablet",
 	"minimumHEVersion": "2.3.0",
 	"author": "Ephrayim (evdev)",
-	"version": "0.5.0",
-	"dateReleased": "2026-12-27",
+	"version": "0.6.0",
+	"dateReleased": "2026-12-28",
 	"licenseFile": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/LICENSE",
-	"releaseNotes": "0.5.0: **What happened today:** Tap a door, garage door, lock or thermostat to see when it opened, unlocked, heated or cooled today and yesterday, for how long, and who unlocked it when the lock reports that. Thermostats show the temperature inside, how long they ran in each hour, and the temperature outside. On a small lock or thermostat card, hold it instead. A thermostat's controls have a button for it too.; The hub is asked for a history only when you tap, for that one device. The dashboard loads and refreshes as before.\nmDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.",
+	"releaseNotes": "0.6.0: **Announcements:** Hold a button, talk, and your own voice plays on the speakers you check, or on all of them. For Chromecast, Google Home, AirPlay, HomePod, Sonos and other speakers that can play a file. Choose the speakers in the Hubitat app under **Announcements**, and the card appears in Favorites.; Slide up to keep recording without holding. Then tap to pause and continue, listen first, delete, or send. Slide left to cancel. A message can be up to a minute long.; All checked speakers are started together, at a volume of their own, and go back to their volume afterwards.; Record from the cloud link, because browsers block the microphone on the local one. The recording goes straight to the hub over your own network when the browser allows it, and through Hubitat's cloud when it does not.; A second small app, **mDash Tablet Speakers**, comes with the package and plays the messages. There is nothing to set up in it.\nmDash for tablets: lights by room with any second view beside them, every device of a room on one page, a pull-out drawer for hub mode, security and scenes, and a screensaver with clock, weather, photos, sensors and alerts. Copy your devices and settings from the phone dashboard in one step. Runs entirely on your hub.",
 	"documentationLink": "https://github.com/evdev/mdash-tablet#readme",
 	"communityLink": "https://community.hubitat.com/t/release-modern-dashboard-mdash-minimal-setup-pwa-with-built-in-scheduler-runs-entirely-on-your-hub/165028",
 	"gitHubUrl": "https://github.com/evdev/mdash-tablet",
@@ -18,6 +18,15 @@
 			"required": true,
 			"oauth": true,
 			"primary": true
+		},
+		{
+			"id": "2b7b1c9e-4f0d-4c86-8f5a-90c3d7e1a4b7",
+			"name": "mDash Tablet Speakers",
+			"namespace": "mDash",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/mDashTabletSpeakers.groovy",
+			"required": true,
+			"oauth": false,
+			"primary": false
 		}
 	],
 	"drivers": [
@@ -104,6 +113,21 @@
 			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d0f",
 			"name": "mdt-history.js",
 			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-history.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d10",
+			"name": "mdt-announce.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-announce.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d11",
+			"name": "mdt-mp3-1.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-mp3-1.js"
+		},
+		{
+			"id": "0d5c8a10-93f4-4b0e-8c61-1f2a7be34d12",
+			"name": "mdt-mp3-2.js",
+			"location": "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-mp3-2.js"
 		}
 	]
 }

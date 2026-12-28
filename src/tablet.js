@@ -846,24 +846,25 @@
   // One pair of listeners for the whole stage. The window itself is history.js, a file that is
   // read at the first tap here, so the dashboard does not load or run any of it before.
   const HISTORY_HOLD_MS = 550; // longer than the longest tap of a small card (TAP_MAX_MS)
-  let historyFile = null;
+  const lateFiles = {};
 
-  function loadHistory() {
-    historyFile ??= new Promise((resolve, reject) => {
-      const src = document.querySelector('meta[name="mdt-history"]')?.content || "app-history.js";
+  // Reads app-<name>.js once. ready tells whether it ran.
+  function loadLate(name, ready) {
+    lateFiles[name] ??= new Promise((resolve, reject) => {
+      const src = document.querySelector(`meta[name="mdt-${name}"]`)?.content || `app-${name}.js`;
       const script = ce("script");
       script.src = /^(https?:)?\/\//.test(src) ? src : M.withToken(src);
-      const done = () => (M.showHistory ? resolve() : reject(new Error("mdt-history.js did not load")));
+      const done = () => (ready() ? resolve() : reject(new Error(`mdt-${name}.js did not load`)));
       script.onload = done;
       script.onerror = done;
       document.head.appendChild(script);
-    }).catch((e) => { historyFile = null; throw e; });
-    return historyFile;
+    }).catch((e) => { lateFiles[name] = null; throw e; });
+    return lateFiles[name];
   }
 
   async function openHistory(kind, id) {
     try {
-      await loadHistory();
+      await loadLate("history", () => M.showHistory);
     } catch (e) {
       console.error("mDash Tablet:", e.message);
       M.flash("The history could not open. Try again, or update mDash Tablet on the hub", true);
@@ -901,6 +902,28 @@
     STAGE.addEventListener("contextmenu", (e) => { if (cardAt(e)) e.preventDefault(); });
   }
 
+  // ---------- announcements ----------
+  // The card keeps its element, so that a recording goes on when Favorites is drawn again.
+  let announceCard = null;
+
+  function makeAnnounceCard() {
+    if (!announceCard) {
+      announceCard = ce("div", "ann-wrap");
+      announceCard.dataset.name = "announce";
+    }
+    const card = announceCard;
+    card.classList.remove("fav-reorder-content");
+    // After the dashboard itself has been drawn.
+    setTimeout(() => {
+      if (!card.isConnected) return;
+      loadLate("announce", () => M.fillAnnounce).then(() => M.fillAnnounce(card)).catch((e) => {
+        console.error("mDash Tablet:", e.message);
+        if (!card.firstElementChild) card.textContent = "Announcements could not load. Reload the page, or update mDash Tablet on the hub.";
+      });
+    }, 50);
+    return card;
+  }
+
   // ---------- wiring ----------
   buildDrawer();
   pane("rooms");
@@ -926,6 +949,6 @@
 
   Object.assign(M, {
     viewHost, railTap, restoreLayout, dropEmptyViews, renderRoomView, refreshRoomView, roomDevices, roomHasDevices, roomDeviceMatches,
-    closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer, openHistory,
+    closePaneMenu, attachRoomOpen, paintRoomCard, attention, attentionRow, openView, closeDrawer, openHistory, makeAnnounceCard,
   });
 })();

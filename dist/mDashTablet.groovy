@@ -1,14 +1,15 @@
-// mDash Tablet v0.5.0
+// mDash Tablet v0.6.0
 // Author: Ephrayim (evdev)
 // Distribution: https://github.com/evdev/mdash-tablet
 // License: Apache License 2.0 (see LICENSE in repository)
 //
 // INSTALL:
 //   1. Paste this file into Apps Code, enable OAuth, Save.
-//   2. Upload the 15 files from dist/upload/ to Settings -> File Manager:
-//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-history.js, mdt-tablet.css,
+//   2. Upload the 18 files from dist/upload/ to Settings -> File Manager:
+//        mdt-index.html, mdt-app.css, mdt-app-post.css, mdt-app.js, mdt-app-core.js, mdt-app-post.js, mdt-app-post2.js, mdt-app-post3.js, mdt-tablet.js, mdt-history.js, mdt-announce.js, mdt-mp3-1.js, mdt-mp3-2.js, mdt-tablet.css,
 //        mdt-manifest.webmanifest, mdt-sw.js, mdt-icon-192.b64, mdt-icon-512.b64
-//   3. Apps -> Add User App -> mDash Tablet -> select devices -> Done
+//   3. For announcements, also paste mDashTabletSpeakers.groovy into Apps Code and Save.
+//   4. Apps -> Add User App -> mDash Tablet -> select devices -> Done
 
 import groovy.transform.Field
 
@@ -16,10 +17,11 @@ import groovy.transform.Field
 @Field private static String LOCAL_ASSET_CACHE_VERSION = ""
 @Field private static int LOCAL_ASSET_CACHE_BYTES = 0
 @Field private static final int LOCAL_ASSET_CACHE_MAX_BYTES = 768 * 1024
-@Field private static final String MLD_DEPLOYED_VERSION = "0.5.0"
+@Field private static final String MLD_DEPLOYED_VERSION = "0.6.0"
 @Field private static List LOCAL_FILE_NAME_CACHE = null
 @Field private static long LOCAL_FILE_NAME_CACHE_AT = 0L
 @Field private static final long LOCAL_FILE_NAME_CACHE_TTL = 30000L
+@Field private static final String ANNOUNCE_LAYOUT_KEY = "a:announce"
 // Sunrise/sunset, the LAN schedule list, and room/capability facts survive from one refresh to the next.
 // Live device attributes do not.
 @Field private static Map SUN_MS_CACHE = new java.util.concurrent.ConcurrentHashMap()
@@ -28,6 +30,8 @@ import groovy.transform.Field
 @Field private static Map HTML_SANITIZED = new java.util.concurrent.ConcurrentHashMap()
 // Per installed app, so one dashboard's refresh does not make another app's commands use the refresh cache.
 @Field private static Map POLL_FLAGS = new java.util.concurrent.ConcurrentHashMap()
+// Recordings on their way in, by app and upload id: [at, size, parts].
+@Field private static Map ANNOUNCE_PARTS = new java.util.concurrent.ConcurrentHashMap()
 @Field private static Map POLL_STATE_BOXES = new java.util.concurrent.ConcurrentHashMap()
 @Field private static Map POLL_ROOM_MAPS = new java.util.concurrent.ConcurrentHashMap()
 @Field private static final long DEVICE_FACT_CACHE_TTL = 30000L
@@ -86,7 +90,7 @@ def mainPage() {
                 "<b>Hub-only:</b> UI and API run on your hub — no Maker API." +
                 (schedulerDisabled != true ? " <b>Scheduler:</b> manage schedules from the dashboard, including remotely." : "")
             )
-            paragraph "<small>Version 0.5.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
+            paragraph "<small>Version 0.6.0 · Ephrayim (evdev) · Apache License 2.0 · <a href='https://github.com/evdev/mdash-tablet' target='_blank'>Source</a></small>"
         }
         if (assetsOk) {
             section("Dashboard links") {
@@ -101,7 +105,7 @@ def mainPage() {
                 paragraph mldCallout("warning", "Dashboard files missing",
                     "Upload these files via <b>Settings → File Manager</b> (root folder, exact names). " +
                     "Easiest: install/update via <b>Hubitat Package Manager</b>.")
-                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-history.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
+                paragraph "<ul><li><code>mdt-index.html</code></li><li><code>mdt-app.css</code></li><li><code>mdt-app-post.css</code></li><li><code>mdt-app.js</code></li><li><code>mdt-app-core.js</code></li><li><code>mdt-app-post.js</code></li><li><code>mdt-app-post2.js</code></li><li><code>mdt-app-post3.js</code></li><li><code>mdt-tablet.js</code></li><li><code>mdt-history.js</code></li><li><code>mdt-announce.js</code></li><li><code>mdt-mp3-1.js</code></li><li><code>mdt-mp3-2.js</code></li><li><code>mdt-tablet.css</code></li><li><code>mdt-manifest.webmanifest</code></li><li><code>mdt-sw.js</code></li><li><code>mdt-icon-192.b64</code></li><li><code>mdt-icon-512.b64</code></li></ul>"
                 if (names) {
                     def mld = names.findAll { it?.contains("mdt-") }
                     paragraph "<small>Files seen on hub: ${mld ? mld.join(', ') : '(none matching mdt-*)'}</small>"
@@ -360,6 +364,24 @@ def mainPage() {
                 input "calendarLinkInput", "text", title: calendarList() ? "Add another calendar" : "Secret address in iCal format", required: false, submitOnChange: true
             }
             paragraph "<small>Read only: nothing in your calendar can be changed from the tablet. The address stays on this hub and is not sent to tablets. Anyone who can open the dashboard can see the events. A work or school account may not offer this address.</small>"
+        }
+        section(sectionTitleWithCount("Announcements", announceDevices().size()), hideable: true, hidden: !announceOn()) {
+            paragraph "<small>Record a message on the tablet and play it on the speakers you check. The widget appears in Favorites when you choose a speaker here.</small>"
+            input "announceSpeakers", "capability.audioNotification", title: "Speakers (Chromecast, Google Home, AirPlay, HomePod, …)",
+                multiple: true, required: false, showFilter: true, submitOnChange: true
+            input "announcePlayers", "capability.musicPlayer", title: "Speakers that are only listed as music players (Sonos, …)",
+                multiple: true, required: false, showFilter: true, submitOnChange: true
+            def cannot = announceChosen().findAll { !announceCanPlay(it) }
+            if (cannot) paragraph mldCallout("warning", "Cannot play a recording", htmlEsc(cannot.collect { it.displayName ?: it.name }.join(", ")) + " will not be listed on the tablet. Amazon Echo devices only speak text.")
+            if (announceOn()) {
+                input "announceLead", "enum", title: "Silence before the message", options: [["0": "None"], ["1": "1 second"], ["2": "2 seconds"]], defaultValue: "1", required: false
+                paragraph "<small>Raise this if a speaker cuts off the first word.</small>"
+                if (state.announceError) paragraph mldCallout("danger", "Announcements are not ready", htmlEsc(state.announceError.toString()))
+                paragraph mldCallout("info", "Good to know",
+                    "<b>Microphone:</b> browsers only allow it on a secure page, so record from the <b>cloud link</b>. On your own network the recording still goes straight to the hub when the browser allows it.<br>" +
+                    "<b>AirPlay and HomePod:</b> in the Apple Home app, set <b>Home Settings → Speakers &amp; TV</b> to <b>Anyone on the same network</b>.<br>" +
+                    "<b>Several speakers:</b> they are started together, but each fetches the message itself, so they can be slightly apart. For exact sync, choose a Google Home speaker group.")
+            }
         }
         section("Dashboard options") {
             input "dashboardName", "string", title: "Dashboard name", defaultValue: "mDash Tablet", required: false
@@ -627,6 +649,10 @@ def triggerEditUi() {
     }
 }
 
+def uninstalled() {
+    try { announceCleanup(0L) } catch (e) {}
+}
+
 def installed() {
     try { clearLocalFileNameCache() } catch (e) {}
     try { clearDashboardPollMemos() } catch (e) {}
@@ -637,6 +663,7 @@ def installed() {
     try { initializeHsm() } catch (e) { log.warn "mDash Tablet: HSM init failed: ${e}" }
     try { initializeNotifications() } catch (e) { log.warn "mDash Tablet: notifications init failed: ${e}" }
     try { initializeTriggers() } catch (e) { log.warn "mDash Tablet: triggers init failed: ${e}" }
+    try { initializeAnnounce() } catch (e) { log.warn "mDash Tablet: announcements init failed: ${e}" }
     ensureSystemStartSubscription()
 }
 
@@ -651,6 +678,7 @@ def updated() {
     try { initializeHsm() } catch (e) { log.warn "mDash Tablet: HSM init failed: ${e}" }
     try { initializeNotifications() } catch (e) { log.warn "mDash Tablet: notifications init failed: ${e}" }
     try { initializeTriggers() } catch (e) { log.warn "mDash Tablet: triggers init failed: ${e}" }
+    try { initializeAnnounce() } catch (e) { log.warn "mDash Tablet: announcements init failed: ${e}" }
     ensureSystemStartSubscription()
     syncDebugLoggingAutoOff()
 }
@@ -1351,6 +1379,7 @@ def rewriteDashboardAssetRefsToFileManager(String html) {
         ["src", "app-synagogue.js", assetJsSynagogueFile()],
         ["content", "app-post3.js", assetJsPost3File()],
         ["content", "app-history.js", assetJsHistoryFile()],
+        ["content", "app-announce.js", assetJsAnnounceFile()],
         ["content", "app-holiday.js", assetJsHolidayFile()],
         ["content", "app-synagogue.js", assetJsSynagogueFile()],
     ].each { spec ->
@@ -1381,6 +1410,9 @@ def assetJsPost2File() { return "mdt-app-post2.js" }
 def assetJsPost3File() { return "mdt-app-post3.js" }
 def assetJsTabletFile() { return "mdt-tablet.js" }
 def assetJsHistoryFile() { return "mdt-history.js" }
+def assetJsAnnounceFile() { return "mdt-announce.js" }
+// The MP3 encoder, in two files because one would be over the hub's limit.
+def assetJsMp3File(int part) { return "mdt-mp3-${part}.js".toString() }
 def assetCssTabletFile() { return "mdt-tablet.css" }
 // Installed by the phone dashboard's optional packages.
 def assetJsHolidayFile() { return "mld-holiday.js" }
@@ -1393,7 +1425,7 @@ def assetIcon512File() { return "mdt-icon-512.b64" }
 def requiredAssetFiles() {
     return [
         assetHtmlFile(), assetCssFile(), assetCssPostFile(), assetJsFile(), assetJsCoreFile(), assetJsPostFile(), assetJsPost2File(), assetJsPost3File(),
-        assetJsTabletFile(), assetJsHistoryFile(), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
+        assetJsTabletFile(), assetJsHistoryFile(), assetJsAnnounceFile(), assetJsMp3File(1), assetJsMp3File(2), assetCssTabletFile(), assetManifestFile(), assetSwFile(), assetIcon192File()
     ]
 }
 
@@ -1617,7 +1649,7 @@ def renderPngFromBase64Asset(String b64FileName, String missingMsg) {
 }
 
 def missingAssetHtml() {
-    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these fifteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-history.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
+    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title></head><body style="font-family:system-ui;padding:24px;max-width:520px;margin:auto;line-height:1.5"><h1>Setup required</h1><p>mDash Tablet serves its UI from File Manager on your hub. Upload these eighteen files to <b>Settings &rarr; File Manager</b> (root folder, exact names):</p><ul><li>mdt-index.html</li><li>mdt-app.css</li><li>mdt-app-post.css</li><li>mdt-app.js</li><li>mdt-app-core.js</li><li>mdt-app-post.js</li><li>mdt-app-post2.js</li><li>mdt-app-post3.js</li><li>mdt-tablet.js</li><li>mdt-history.js</li><li>mdt-announce.js</li><li>mdt-mp3-1.js</li><li>mdt-mp3-2.js</li><li>mdt-tablet.css</li><li>mdt-manifest.webmanifest</li><li>mdt-sw.js</li><li>mdt-icon-192.b64</li><li>mdt-icon-512.b64</li></ul><p><b>Easiest install:</b> use <a href="https://github.com/evdev/mdash-tablet#readme">Hubitat Package Manager</a> — OAuth and File Manager files are deployed automatically.</p><p>Then reopen the mDash Tablet app, select your devices, and open the dashboard link.</p></body></html>"""
 }
 
 // ---------------------------------------------------------------------------
@@ -1635,6 +1667,9 @@ mappings {
     path("/app-post3.js") { action: [GET: "renderJsPost3"] }
     path("/tablet.js") { action: [GET: "renderJsTablet"] }
     path("/app-history.js") { action: [GET: "renderJsHistory"] }
+    path("/app-announce.js") { action: [GET: "renderJsAnnounce"] }
+    path("/app-mp3-1.js") { action: [GET: "renderJsMp3a"] }
+    path("/app-mp3-2.js") { action: [GET: "renderJsMp3b"] }
     path("/tablet.css") { action: [GET: "renderCssTablet"] }
     path("/app-holiday.js") { action: [GET: "renderJsHoliday"] }
     path("/app-synagogue.js") { action: [GET: "renderJsSynagogue"] }
@@ -1682,6 +1717,12 @@ mappings {
     path("/saver/photos") { action: [GET: "saverPhotosGet"] }
     path("/history") { action: [GET: "historyGet"] }
     path("/calendar") { action: [GET: "calendarGet"] }
+    path("/announce") { action: [GET: "announceGet"] }
+    path("/announce/part") { action: [POST: "announcePart"] }
+    path("/announce/play") { action: [POST: "announcePlay"] }
+    path("/announce/message.mp3") { action: [GET: "announceMessage"] }
+    path("/announce/status") { action: [GET: "announceStatus"] }
+    path("/announce/stop") { action: [POST: "announceStop"] }
     path("/holidays") { action: [GET: "holidaysGet"] }
     path("/holidays/later") { action: [GET: "holidaysLaterGet"] }
     path("/holidays/save") { action: [POST: "holidaysSave"] }
@@ -1724,7 +1765,7 @@ def renderIndex() {
     // and do not proxy icons through Hubitat Cloud (binary responses get corrupted).
     // Version lives in the FILENAME, not a query string: raw.githubusercontent.com
     // caches by path only and ignores "?v=" for cache-key purposes (0.3.86).
-    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.5.0.png"
+    def iconHref = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-192-0.6.0.png"
     html = html.replaceAll(/href="icons\/icon-192\.png[^"]*"/, "href=\"${iconHref}\"")
     def title = htmlEsc(resolvedDashboardName())
     html = html.replace('<title>mDash Tablet</title>', "<title>${title}</title>")
@@ -1741,6 +1782,7 @@ def renderIndex() {
         }
         html = appendAccessToken(html, "content", "app-post3.js", token)
         html = appendAccessToken(html, "content", "app-history.js", token)
+        html = appendAccessToken(html, "content", "app-announce.js", token)
         html = appendAccessToken(html, "content", "app-holiday.js", token)
         html = appendAccessToken(html, "content", "app-synagogue.js", token)
     }
@@ -1812,6 +1854,16 @@ def renderJsHistory() {
     renderVersionedAsset("application/javascript", js)
 }
 
+def renderJsAnnounce() { return renderAnnounceAsset(assetJsAnnounceFile()) }
+def renderJsMp3a() { return renderAnnounceAsset(assetJsMp3File(1)) }
+def renderJsMp3b() { return renderAnnounceAsset(assetJsMp3File(2)) }
+
+def renderAnnounceAsset(String file) {
+    def js = readLocalAsset(file)
+    if (!js) return renderMissingAsset("application/javascript", "console.warn('Upload ${file} to File Manager');".toString())
+    renderVersionedAsset("application/javascript", js)
+}
+
 def renderCssTablet() {
     def css = readLocalAsset(assetCssTabletFile())
     if (!css) return renderMissingAsset("text/css", "/* upload mdt-tablet.css to File Manager */")
@@ -1867,7 +1919,7 @@ def renderManifest() {
     // Version lives in the FILENAME (not "?v="): raw.githubusercontent.com ignores query
     // strings for cache-key purposes, so a query-only bump never busts its edge cache (0.3.86).
     for (def size : ["192", "512", "1024"]) {
-        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.5.0.png"
+        def src = "https://raw.githubusercontent.com/evdev/mdash-tablet/main/dist/upload/mdt-icon-${size}-0.6.0.png"
         def sizes = "${size}x${size}"
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"any"}'
         icons << '{"src":' + jsonStr(src) + ',"sizes":"' + sizes + '","type":"image/png","purpose":"maskable"}'
@@ -5317,6 +5369,7 @@ def htmlTilesJsonFragment() {
 def normalizeEmbedLayoutKey(raw) {
     def s = raw?.toString()?.trim()
     if (!s) return null
+    if (s == ANNOUNCE_LAYOUT_KEY) return s
     if (s.startsWith("d:")) {
         def rest = s.substring(2)
         if (!(rest ==~ /^\d+$/)) return null
@@ -5475,10 +5528,13 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
     def source = preferredLayout != null ? preferredLayout : parseFavoritesLayoutState()
     def out = []
     def seen = new HashSet()
+    boolean announce = announceOn()
     for (raw in source) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
-        if (key.startsWith("d:")) {
+        if (key == ANNOUNCE_LAYOUT_KEY) {
+            if (!announce) continue
+        } else if (key.startsWith("d:")) {
             def id = key.substring(2)
             if (!validDevices.contains(id)) continue
         } else if (key.startsWith("e:")) {
@@ -5503,6 +5559,8 @@ def reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null, pers
         seen.add(key)
         out << key
     }
+    // It starts at the top, where it is found after choosing the speakers.
+    if (announce && !seen.contains(ANNOUNCE_LAYOUT_KEY)) out.add(0, ANNOUNCE_LAYOUT_KEY)
     for (id in deviceIds) {
         def key = deviceLayoutKey(id)
         if (!seen.contains(key)) {
@@ -5548,7 +5606,9 @@ def replaceDeviceSlotsInLayout(deviceIds) {
     for (raw in prev) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key) continue
-        if (key.startsWith("d:")) {
+        if (key == ANNOUNCE_LAYOUT_KEY) {
+            next << key
+        } else if (key.startsWith("d:")) {
             if (di < deviceQueue.size()) {
                 next << deviceQueue[di]
                 di++
@@ -6020,7 +6080,10 @@ def saveFavoritesLayout() {
     for (raw in layoutIn) {
         def key = normalizeEmbedLayoutKey(raw)
         if (!key || seen.contains(key)) continue
-        if (key.startsWith("d:")) {
+        if (key == ANNOUNCE_LAYOUT_KEY) {
+            seen.add(key)
+            nextLayout << key
+        } else if (key.startsWith("d:")) {
             def id = key.substring(2)
             if (!validDevices.contains(id)) continue
             seen.add(key)
@@ -7265,6 +7328,240 @@ def historyGet() {
     out << ',"events":[' << events.join(",") << '],"temps":[' << temps.join(",") << ']'
     out << ',"took":' << (now() - started) << '}'
     return renderJsonNoStore(withAuthJson(out.toString()), 200)
+}
+
+// ---------------------------------------------------------------------------
+// Announcements: a recording from the tablet, played on the chosen speakers.
+// The tablet sends it as MP3 in small base64 pieces, because Hubitat's cloud limits a message to
+// 128 KB and changes binary data. It is kept in File Manager only for as long as the speakers need it.
+// Playing is done by the app mDash Tablet Speakers, so that this one stays free for the dashboard.
+// ---------------------------------------------------------------------------
+def announceChosen() {
+    def seen = [:]
+    for (d in asDeviceList(announceSpeakers) + asDeviceList(announcePlayers)) {
+        def id = d?.id?.toString()
+        if (id && !seen.containsKey(id)) seen[id] = d
+    }
+    return seen.values() as List
+}
+
+def announceTypeName(d) {
+    try { return (d.typeName ?: "").toString().toLowerCase() } catch (e) { return "" }
+}
+
+def announceCanPlay(d) {
+    return deviceHasCommand(d, "playTrack") && !announceTypeName(d).contains("echo speaks")
+}
+
+def announceDevices() { return announceChosen().findAll { announceCanPlay(it) } }
+
+def announceOn() { return announceChosen().any { announceCanPlay(it) } }
+
+def initializeAnnounce() {
+    announceCleanup(600000L)
+    if (announceOn()) announcePlayer()
+    else state.remove("announceError")
+}
+
+// The app that uses the speakers. Null when its code is not on the hub.
+def announcePlayer() {
+    def player = getChildApps()?.find { it.name == "mDash Tablet Speakers" }
+    if (player == null) {
+        try {
+            player = addChildApp("mDash", "mDash Tablet Speakers", "mDash Tablet Speakers")
+        } catch (e) {
+            state.announceError = "The app code mDash Tablet Speakers is missing on this hub. In Hubitat Package Manager, choose Repair for mDash Tablet."
+            log.warn "mDash Tablet: could not add mDash Tablet Speakers: ${e.message ?: e}"
+            return null
+        }
+    }
+    if (state.announceError) state.remove("announceError")
+    return player
+}
+
+def announceGet() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def out = new StringBuilder('{"ok":true,"ready":')
+    out << (announcePlayer() != null) << ',"lead":' << announceLeadSeconds() << ',"speakers":['
+    out << announceDevices().collect { d ->
+        def type = announceTypeName(d)
+        def kind = type.contains("airplay") || type.contains("homepod") ? "AirPlay" : type.contains("chromecast") || type.contains("google") ? "Chromecast" : type.contains("sonos") ? "Sonos" : "Speaker"
+        def health = (safeCurrent(d, "healthStatus") ?: safeCurrent(d, "networkStatus"))?.toString()?.toLowerCase()
+        '{"id":' + jsonStr(d.id) + ',"name":' + jsonStr(d.displayName ?: d.name) + ',"kind":"' + kind + '"' + (health == "offline" ? ',"offline":true' : "") + "}"
+    }.join(",")
+    out << "]}"
+    return renderJsonNoStore(withAuthJson(out.toString()), 200)
+}
+
+def announceLeadSeconds() {
+    def lead = settings?.announceLead?.toString()
+    return lead in ["0", "1", "2"] ? lead : "1"
+}
+
+// Answers a page from the cloud link that sends straight to the hub over the local network, so it may come
+// from that origin. Such a request is plain text to keep the browser from asking for permission first.
+def announcePart() {
+    if (!guardDashboardAccess()) return renderAnnouncePart('{"ok":false,"error":"auth required"}', 401)
+    def body = announceBody()
+    def id = body?.id?.toString()
+    def data = body?.data?.toString()
+    int part = -1, of = 0
+    try { part = body.part as int; of = body.of as int } catch (e) {}
+    if (!(id ==~ /[0-9a-f]{16,40}/) || !data || of < 1 || of > 8 || part < 0 || part >= of || data.length() > 90000 || !(data ==~ /[A-Za-z0-9+\/=]+/)) {
+        return renderAnnouncePart('{"ok":false,"error":"invalid piece"}', 400)
+    }
+    long started = now()
+    String mine = app.id + ":"
+    for (key in new ArrayList(ANNOUNCE_PARTS.keySet())) {
+        if (started - (ANNOUNCE_PARTS.get(key)?.at ?: 0L) > 300000L) ANNOUNCE_PARTS.remove(key)
+    }
+    def kept = ANNOUNCE_PARTS.get(mine + id)
+    if (kept == null) {
+        // Two tablets can send at once. More than that is not from a tablet.
+        if (ANNOUNCE_PARTS.keySet().count { it.startsWith(mine) } >= 4) return renderAnnouncePart('{"ok":false,"error":"too many recordings at once"}', 429)
+        kept = [at: started, of: of, parts: new java.util.concurrent.ConcurrentHashMap()]
+        ANNOUNCE_PARTS.put(mine + id, kept)
+    }
+    if (kept.of != of) return renderAnnouncePart('{"ok":false,"error":"invalid piece"}', 400)
+    kept.parts.put(part, data)
+    return renderAnnouncePart(withAuthJson('{"ok":true,"got":' + kept.parts.size() + "}"), 200)
+}
+
+def renderAnnouncePart(String json, int status) {
+    return render(contentType: "application/json", data: json, status: status,
+        headers: noStoreHeaders() + ["Access-Control-Allow-Origin": "https://cloud.hubitat.com", "Vary": "Origin"])
+}
+
+def announceBody() {
+    def body = null
+    try { body = request?.JSON } catch (e) {}
+    if (body instanceof Map && body) return body
+    for (name in ["body", "postBody", "content"]) {
+        def raw = null
+        try { raw = request?."${name}" } catch (e) {}
+        if (raw instanceof Map && raw) return raw
+        if (!raw) continue
+        try {
+            def parsed = new groovy.json.JsonSlurper().parseText(raw.toString())
+            if (parsed instanceof Map) return parsed
+        } catch (e) {}
+    }
+    return null
+}
+
+def announcePlay() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def body = announceBody()
+    def id = body?.id?.toString()
+    def wanted = asDeviceList(body?.speakers).collect { it.toString() }
+    def speakers = announceDevices().findAll { wanted.contains(it.id.toString()) }
+    if (!speakers) return announceError("Choose a speaker", 400)
+    def kept = id ? ANNOUNCE_PARTS.get(app.id + ":" + id) : null
+    def missing = kept == null ? null : (0..<(kept.of as int)).findAll { !kept.parts.containsKey(it) }
+    if (kept == null || missing) return announceError("The recording did not arrive", 409)
+    def player = announcePlayer()
+    if (player == null) return announceError("Update mDash Tablet in Hubitat Package Manager", 503)
+
+    byte[] mp3 = null
+    try { mp3 = (0..<(kept.of as int)).collect { kept.parts.get(it) }.join("").decodeBase64() } catch (e) {}
+    // Every MP3 frame starts with these eleven bits.
+    if (mp3 == null || mp3.length < 400 || (mp3[0] & 0xFF) != 0xFF || (mp3[1] & 0xE0) != 0xE0) {
+        ANNOUNCE_PARTS.remove(app.id + ":" + id)
+        return announceError("The recording could not be read", 400)
+    }
+    long ms = Math.round(mp3.length / 4.0d) // 32 kbit a second
+    announceCleanup(600000L)
+    def file = "mdt-announce-${UUID.randomUUID().toString().substring(0, 13)}.mp3".toString()
+    // On the list first, so that it is removed even when the hub stops halfway.
+    state.announceFiles = asDeviceList(state.announceFiles) + [[name: file, at: now()]]
+    if (!announceStore(file, mp3)) return announceError("The hub could not save the recording", 500)
+    ANNOUNCE_PARTS.remove(app.id + ":" + id)
+
+    def volume = null
+    try { if (body.volume != null) volume = Math.max(0, Math.min(100, body.volume as int)) } catch (e) {}
+    def job = UUID.randomUUID().toString()
+    // A speaker cannot log in. With Hub Login Security on it gets the recording from this app instead.
+    def url = announceNeedsLogin(file) ? "${getFullLocalApiServerUrl()}/announce/message.mp3?access_token=${state.accessToken}&file=${file}" : "http://${location.hub.localIP}/local/${file}"
+    player.play([id: job, url: url.toString(), ms: ms, volume: volume], speakers)
+    runInMillis(ms + 660000L, "announceCleanupJob", [overwrite: true])
+    return renderJsonNoStore(withAuthJson('{"ok":true,"job":' + jsonStr(job) + ',"ms":' + ms + "}"), 200)
+}
+
+def announceError(String text, int status) {
+    return renderJsonNoStore(withAuthJson('{"ok":false,"error":' + jsonStr(text) + "}"), status)
+}
+
+// The hub sometimes refuses a file for a moment.
+def announceStore(String file, byte[] bytes) {
+    for (int i = 0; i < 3; i++) {
+        if (i) pauseExecution(250)
+        try {
+            uploadHubFile(file, bytes)
+            return true
+        } catch (e) {
+            if (i == 2) log.error "mDash Tablet: the announcement was not saved: ${e.message ?: e}"
+        }
+    }
+    return false
+}
+
+// Only a clear answer counts: anything else is left for the speaker to find out.
+def announceNeedsLogin(String file) {
+    boolean login = false
+    try {
+        httpGet([uri: "${hubBaseUri()}/local/${file}".toString(), timeout: 5, contentType: "application/octet-stream", followRedirects: false]) { resp ->
+            int status = (resp?.status ?: 200) as int
+            login = status in [301, 302, 303, 307, 401, 403] || (resp?.contentType ?: "").toString().contains("html")
+        }
+    } catch (e) {
+        def status = null
+        try { status = e.response?.status as Integer } catch (x) {}
+        login = status in [301, 302, 303, 307, 401, 403]
+    }
+    return login
+}
+
+// For a speaker, which has no dashboard password. The name of the recording is random and only good for minutes.
+def announceMessage() {
+    def file = asDeviceList(state.announceFiles).find { it.name == params?.file?.toString() }?.name
+    byte[] mp3 = null
+    try { if (file) mp3 = downloadHubFile(file.toString()) } catch (e) { log.warn "mDash Tablet: the announcement could not be read: ${e.message ?: e}" }
+    if (!mp3) return renderNoStore("text/plain", "not found", 404)
+    return renderNoStore("audio/mpeg", new String(mp3, "ISO-8859-1"), 200)
+}
+
+def announceStatus() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    def player = getChildApps()?.find { it.name == "mDash Tablet Speakers" }
+    def speakers = player?.progress(params?.job?.toString())
+    if (speakers == null) return renderJsonNoStore(withAuthJson('{"ok":true,"gone":true,"speakers":{}}'), 200)
+    def rows = speakers.collect { id, s -> jsonStr(id) + ':{"state":' + jsonStr(s.state) + ',"left":' + s.left + "}" }
+    return renderJsonNoStore(withAuthJson('{"ok":true,"speakers":{' + rows.join(",") + "}}"), 200)
+}
+
+def announceStop() {
+    if (!guardDashboardAccess()) return renderAuthRequired()
+    getChildApps()?.find { it.name == "mDash Tablet Speakers" }?.halt()
+    return renderJsonNoStore(withAuthJson('{"ok":true}'), 200)
+}
+
+def announceCleanupJob() { announceCleanup(600000L) }
+
+def announceCleanup(long olderThan) {
+    def files = asDeviceList(state.announceFiles)
+    if (!files) return
+    long before = now() - olderThan
+    def left = files.findAll { f ->
+        long at = (f.at ?: 0L) as long
+        if (at > before) return true
+        try { deleteHubFile(f.name.toString()) } catch (e) {
+            // Tried again for a day. After that it is taken to be gone.
+            return at > now() - 86400000L
+        }
+        return false
+    }
+    if (left) state.announceFiles = left
+    else state.remove("announceFiles")
 }
 
 def calendarGet() {

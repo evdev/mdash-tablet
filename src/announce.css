@@ -1,0 +1,68 @@
+/* The announcement card. Put into announce.js by the build, so it only loads with it. */
+.ann { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr); gap: 16px 20px; padding: 16px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--panel-2); }
+.ann * { box-sizing: border-box; min-width: 0; }
+.ann h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+.ann-talk { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.ann-talk h3 { align-self: flex-start; }
+.ann-mic { position: relative; width: 120px; height: 120px; flex: none;  border: 0; border-radius: 50%; color: #fff; cursor: pointer; background: linear-gradient(180deg, var(--accent-2), var(--accent)); box-shadow: 0 8px 26px var(--accent-glow); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .16s var(--ease), background .16s, box-shadow .16s; }
+.ann-mic svg { width: 52px; height: 52px; pointer-events: none; }
+.ann-mic:focus-visible, .ann button:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 3px; }
+.ann-mic::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--danger); opacity: 0; z-index: -1; transform: scale(calc(1 + var(--lvl, 0) * .32)); transition: transform .09s linear; }
+.ann-mic { isolation: isolate; }
+.ann.is-rec .ann-mic { background: linear-gradient(180deg, #ff7d95, var(--danger)); box-shadow: 0 8px 26px rgba(255,92,122,.45); transform: translate(var(--dx, 0), var(--dy, 0)) scale(.9); }
+.ann.is-rec .ann-mic::before { opacity: .28; }
+.ann.is-off .ann-mic { background: var(--panel-solid); color: var(--text-dim); border: 1px solid var(--stroke-2); box-shadow: none; }
+.ann-stage { position: relative; width: 100%; height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.ann.is-rec .ann-stage { z-index: 2; }
+.ann-lock { position: absolute; top: 0; left: 50%; width: 44px; height: 68px; margin-left: -22px; padding: 9px 0 6px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: color-mix(in srgb, var(--accent) calc(var(--near, 0) * 100%), var(--text-dim)); background: var(--panel-solid); border: 1px solid var(--stroke-2); opacity: 0; transform: translateY(14px); transition: opacity .16s, transform .2s var(--ease); pointer-events: none; }
+.ann.is-rec .ann-lock { opacity: 1; transform: none; }
+.ann-lock svg { width: 22px; height: 22px; }
+.ann-lock svg + svg { width: 18px; height: 18px; animation: ann-up 1s var(--ease) infinite alternate; }
+@keyframes ann-up { to { transform: translateY(-5px); } }
+.ann-hands { display: none; width: 100%; max-width: 260px; flex: 1; flex-direction: column; justify-content: space-between; padding-top: 34px; }
+.ann.is-hands .ann-hands { display: flex; }
+.ann.is-hands .ann-mic { display: none; }
+.ann-wave { display: flex; align-items: center; gap: 8px; height: 44px; }
+.ann-listen { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer; }
+.ann-listen svg { width: 28px; height: 28px; display: block; margin: auto; }
+.ann-listen[hidden] { display: none; }
+.ann-bars { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 34px; }
+.ann-bars i { flex: 0 1 3px; height: 4px; border-radius: 2px; background: var(--text-faint); }
+.ann.is-live .ann-bars i { background: var(--danger); }
+.ann-bars i.on { background: var(--accent); }
+.ann-keys { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; }
+.ann-key { display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border-radius: 50%; border: 1px solid var(--stroke-2); background: var(--panel-solid); color: var(--text); cursor: pointer; }
+.ann-key svg { width: 25px; height: 25px; }
+.ann-key:active { transform: scale(.94); }
+.ann-key:disabled { opacity: .4; cursor: default; }
+.ann-pause { width: 76px; height: 76px; border: 2px solid var(--danger); color: var(--danger); }
+.ann-pause svg { width: 34px; height: 34px; }
+.ann-send { border-color: transparent; background: var(--accent); color: #fff; box-shadow: 0 4px 14px var(--accent-glow); }
+.ann.is-rec .ann-line b, .ann.is-live .ann-line b { color: var(--danger); font-size: 22px; }
+.ann-line { min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.ann-line b { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
+.ann-line span { font-size: 13px; color: var(--text-dim); }
+.ann-act { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--stroke-2); background: var(--panel-solid); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
+.ann-to { display: flex; flex-direction: column; gap: 8px; }
+.ann-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-top: -10px; }
+.ann-head span { font-size: 13px; color: var(--text-dim); }
+.ann-all { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 14px; border: 0; background: none; color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
+.ann-list { display: grid; gap: 6px; }
+.ann.is-wait .ann-mic { background: var(--panel-solid); color: var(--accent); }
+.ann-sp { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 50px; padding: 6px 12px 6px 14px; border: 1px solid var(--stroke); border-radius: 12px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; transition: border-color .16s, background .16s; }
+.ann-sp[aria-checked="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--stroke)); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ann-sp b { display: block; font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ann-sp small { font-size: 12.5px; color: var(--text-dim); }
+.ann-sp.is-now small { color: var(--accent); font-weight: 700; }
+.ann-sp.is-bad small { color: var(--danger); font-weight: 700; }
+.ann-sp.is-away:not([aria-checked="true"]) { opacity: .6; }
+.ann-box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--text-faint); display: grid; place-items: center; color: transparent; }
+.ann-box svg { width: 16px; height: 16px; }
+[aria-checked="true"] > .ann-box { background: var(--accent); border-color: var(--accent); color: #fff; }
+[aria-checked="mixed"] > .ann-box { border-color: var(--accent); color: var(--accent); }
+.ann-vol { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--stroke); font-size: 14px; font-weight: 600; color: var(--text); }
+.ann-vol .music-volume-slider { min-width: 60px; }
+.ann-vol output { width: 42px; text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.ann.is-busy .ann-sp, .ann.is-busy .ann-all { cursor: default; }
+@container (max-width: 470px) { .ann { grid-template-columns: minmax(0, 1fr); } .ann-head { margin-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .ann-mic, .ann-mic::before, .ann-lock { transition: none; } .ann-lock svg + svg { animation: none; } .ann.is-rec .ann-mic::before { transform: scale(1.12); } }

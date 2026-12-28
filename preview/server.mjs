@@ -407,9 +407,34 @@ function normalizeEmbedTitle(raw, url) {
   return hostnameFromHttpsUrl(url) || "Embed";
 }
 
+// Announcements: the speakers are made up, and nothing plays. PREVIEW_ANNOUNCE=1 shows the card.
+const ANNOUNCE_LAYOUT_KEY = "a:announce";
+const announce = {
+  speakers: process.env.PREVIEW_ANNOUNCE ? [
+    { id: "9101", name: "Kitchen Display", kind: "Chromecast" },
+    { id: "9102", name: "Living Room Chromecast", kind: "Chromecast" },
+    { id: "9103", name: "Bedroom HomePod", kind: "AirPlay" },
+    { id: "9104", name: "Kids' Room HomePod", kind: "AirPlay" },
+    { id: "9105", name: "Basement Speaker", kind: "Chromecast", offline: true },
+  ] : [],
+  parts: new Map(),
+  jobs: [], // what was asked to play, newest last
+  failing: new Set(), // ids that do not play
+  ready: true,
+};
+
+function announceProgress(job) {
+  return Object.fromEntries(job.speakers.map((id) => {
+    const left = Math.max(0, job.at + job.ms - Date.now());
+    const state = announce.failing.has(id) ? "failed" : job.stopped ? "stopped" : left ? "playing" : "done";
+    return [id, { state, left }];
+  }));
+}
+
 function normalizeLayoutKey(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
+  if (s === ANNOUNCE_LAYOUT_KEY) return s;
   if (s.startsWith("d:")) {
     const rest = s.slice(2);
     if (!/^\d+$/.test(rest)) return null;
@@ -556,7 +581,9 @@ function reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null,
   for (const raw of source) {
     let key = normalizeLayoutKey(raw);
     if (!key || seen.has(key)) continue;
-    if (key.startsWith("d:")) {
+    if (key === ANNOUNCE_LAYOUT_KEY) {
+      if (!announce.speakers.length) continue;
+    } else if (key.startsWith("d:")) {
       if (!validDevices.has(key.slice(2))) continue;
     } else if (key.startsWith("e:")) {
       const eid = embedIdFromLayoutKey(key);
@@ -578,6 +605,7 @@ function reconcileFavoritesLayout(deviceIds, embedCards, preferredLayout = null,
     seen.add(key);
     out.push(key);
   }
+  if (announce.speakers.length && !seen.has(ANNOUNCE_LAYOUT_KEY)) out.unshift(ANNOUNCE_LAYOUT_KEY);
   for (const id of deviceIds) {
     const key = "d:" + id;
     if (!seen.has(key)) {
@@ -623,7 +651,8 @@ function replaceDeviceSlotsInLayout(deviceIds) {
   for (const raw of prev) {
     const key = normalizeLayoutKey(raw);
     if (!key) continue;
-    if (key.startsWith("d:")) {
+    if (key === ANNOUNCE_LAYOUT_KEY) next.push(key);
+    else if (key.startsWith("d:")) {
       if (di < deviceQueue.length) {
         next.push(deviceQueue[di]);
         di++;
@@ -1199,6 +1228,50 @@ const server = createServer(async (req, res) => {
   if (p === "/app-history.js") {
     res.writeHead(200, { "Content-Type": "application/javascript" });
     return res.end(readDist("mdt-history.js"));
+  }
+  const late = { "/app-announce.js": "mdt-announce.js", "/app-mp3-1.js": "mdt-mp3-1.js", "/app-mp3-2.js": "mdt-mp3-2.js" }[p];
+  if (late) {
+    res.writeHead(200, { "Content-Type": "application/javascript" });
+    return res.end(readDist(late));
+  }
+  if (p === "/announce" || p.startsWith("/announce/")) {
+    if (!requireDashAuth(res, url, null)) return;
+    const answer = (body, status = 200) => {
+      res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "https://cloud.hubitat.com", Vary: "Origin" });
+      res.end(JSON.stringify(body));
+    };
+    if (p === "/announce") return answer({ ok: true, ready: announce.ready, lead: 1, speakers: announce.speakers });
+    if (p === "/announce/status") {
+      const job = announce.jobs.at(-1);
+      return answer(job?.job === url.searchParams.get("job") ? { ok: true, speakers: announceProgress(job) } : { ok: true, gone: true, speakers: {} });
+    }
+    const body = await readJsonBody(req);
+    if (p === "/announce/part") {
+      const kept = announce.parts.get(body.id) || [];
+      kept[body.part] = body.data;
+      announce.parts.set(body.id, kept);
+      return answer({ ok: true, got: kept.filter(Boolean).length });
+    }
+    if (p === "/announce/play") {
+      const mp3 = Buffer.from((announce.parts.get(body.id) || []).join(""), "base64");
+      announce.parts.delete(body.id);
+      if (!mp3.length) return answer({ ok: false, error: "The recording did not arrive" }, 409);
+      const job = { job: "job" + (announce.jobs.length + 1), ms: Math.round(mp3.length / 4), at: Date.now(), speakers: body.speakers.map(String), volume: body.volume, mp3 };
+      announce.jobs.push(job);
+      return answer({ ok: true, job: job.job, ms: job.ms });
+    }
+    if (p === "/announce/stop") {
+      if (announce.jobs.length) announce.jobs.at(-1).stopped = true;
+      return answer({ ok: true });
+    }
+    // For the tests: what was played, and which speakers do not work.
+    if (p === "/announce/test") {
+      if (body?.failing) announce.failing = new Set(body.failing);
+      if (body?.speakers) announce.speakers = body.speakers;
+      if (body && "ready" in body) announce.ready = body.ready;
+      return answer({ jobs: announce.jobs.map((j) => ({ ...j, mp3: j.mp3.toString("base64") })) });
+    }
+    return answer({ ok: false, error: "not found" }, 404);
   }
   if (p === "/history") {
     if (!requireDashAuth(res, url, null)) return;
@@ -2566,7 +2639,10 @@ const server = createServer(async (req, res) => {
     for (const raw of body.layout) {
       const key = normalizeLayoutKey(raw);
       if (!key || seen.has(key)) continue;
-      if (key.startsWith("d:")) {
+      if (key === ANNOUNCE_LAYOUT_KEY) {
+        seen.add(key);
+        nextLayout.push(key);
+      } else if (key.startsWith("d:")) {
         const id = key.slice(2);
         if (!validDevices.has(id)) continue;
         seen.add(key);
